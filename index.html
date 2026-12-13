@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16191c" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex, nofollow">
+<title>Diario</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <button id="atras" class="icono" aria-label="Atrás" hidden>‹</button>
+  <h1 id="titulo">Diario</h1>
+  <span id="estado" title="Sincronización"></span>
+</header>
+<main id="vista" tabindex="-1"></main>
+<nav id="tabs">
+  <a href="#/" data-t="inicio"><span>✎</span>Escribir</a>
+  <a href="#/historial" data-t="historial"><span>☰</span>Historial</a>
+  <a href="#/notas" data-t="notas"><span>❏</span>Notas</a>
+  <a href="#/graficas" data-t="graficas"><span>∿</span>Gráficas</a>
+  <a href="#/ajustes" data-t="ajustes"><span>⚙</span>Ajustes</a>
+</nav>
+<div id="aviso" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
