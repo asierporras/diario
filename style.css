@@ -72,7 +72,7 @@ button.chip{min-height:34px}
 .abierto{color:var(--warn)}
 
 /* Lectura */
-.texto{white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs,18px)/1.65 var(--serif);margin:0}
+.texto{white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs,16px)/1.4375 var(--sans);margin:0}
 .meta{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 12px}
 .nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .nums div{background:var(--field);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mute)}
@@ -152,7 +152,7 @@ form.fhoja[data-editando]{padding-bottom:0}
 #panel{position:fixed;inset:var(--hh,58px) 0 0;z-index:6;overflow:auto;background:var(--bg);padding:8px var(--pad) 32px}
 #panel #cerrarPanel{width:100%;margin-top:20px}
 form.fhoja #panel .cabecera{position:static;border:0;margin:0}
-form.fhoja[data-editando] textarea#txt.hoja{font:var(--fs,18px)/1.6 var(--sans)}
+form.fhoja[data-editando] textarea#txt.hoja{font:var(--fs,16px)/1.4375 var(--sans);padding:12px 20px 30vh}
 
 /* Registro del día */
 .med{margin:0 0 16px}
@@ -186,3 +186,10 @@ label.op input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;acce
 form[data-editando] #fotos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 form[data-editando] #fotos .foto{aspect-ratio:1;object-fit:cover;margin:0}
 label.op select{max-width:62%}
+/* Etiquetas en la misma fila que el campo, como en Simplenote */
+.fhoja #et{padding:8px 20px calc(8px + env(safe-area-inset-bottom))}
+.fhoja #et .etq{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-height:40vh;overflow-y:auto}
+.fhoja #et [data-lista]{display:contents}
+.fhoja #et [data-lista] .chip{min-height:32px;padding:4px 12px;font-size:14px;background:color-mix(in srgb,var(--ink) 10%,var(--bg));border-color:transparent;color:var(--ink)}
+.fhoja #et input{flex:1 1 140px;width:auto;min-height:32px;padding:4px 0;font-size:14px}
+.fhoja #et .sug{order:-1;flex:0 0 100%;margin:0}

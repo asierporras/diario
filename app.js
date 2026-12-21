@@ -3,7 +3,7 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -77,7 +77,8 @@ const guardarCfg = () => localStorage.setItem('diario_cfg', JSON.stringify(cfg))
 const vivas = () => [...S.entradas.values()].filter(e => !e.borrado && TIPOS[e.tipo]);
 
 /* ---------- aspecto (solo de este dispositivo) ---------- */
-const V = (() => { const d = { tema: 'auto', letra: '18', previa: '2', ubic: true }; try { return { ...d, ...JSON.parse(localStorage.getItem('diario_vista') || '{}') }; } catch { return d; } })();
+const V = (() => { const d = { tema: 'auto', letra: '16', previa: '2', ubic: true }; try { return { ...d, ...JSON.parse(localStorage.getItem('diario_vista') || '{}') }; } catch { return d; } })();
+if (!V.v2) { V.v2 = true; V.letra = '16'; } // tamaño nuevo de serie, igual que en Simplenote
 function aplicarVista() {
   const r = document.documentElement; r.dataset.tema = V.tema; r.style.setProperty('--fs', V.letra + 'px'); r.style.setProperty('--lineas', V.previa);
   const oscuro = V.tema === 'oscuro' || (V.tema === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
@@ -1009,7 +1010,7 @@ async function vAjustes() {
       <div class="fila"><button id="sync">Sincronizar ahora</button></div>
       <p class="mute peq">${n} entradas · ${nn} notas en este dispositivo · versión ${VERSION}</p></div>
     <div class="card"><b>Aspecto</b>
-      ${[['previa', 'Vista previa de las entradas', [['0', 'Solo título'], ['2', '2 líneas de texto'], ['5', '5 líneas de texto']]], ['tema', 'Tema', [['auto', 'Como el móvil'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]], ['letra', 'Tamaño de letra', [['16', 'Pequeña'], ['18', 'Normal'], ['21', 'Grande'], ['24', 'Muy grande']]]].map(([k, n, os]) => `<label class="op"><span>${n}</span><select data-vista="${k}">${os.map(([v, t]) => `<option value="${v}"${V[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
+      ${[['previa', 'Vista previa de las entradas', [['0', 'Solo título'], ['2', '2 líneas de texto'], ['5', '5 líneas de texto']]], ['tema', 'Tema', [['auto', 'Como el móvil'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]], ['letra', 'Tamaño de letra', [['14', 'Pequeña'], ['16', 'Normal'], ['18', 'Grande'], ['21', 'Muy grande']]]].map(([k, n, os]) => `<label class="op"><span>${n}</span><select data-vista="${k}">${os.map(([v, t]) => `<option value="${v}"${V[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
       <label class="op"><span>Añadir la ubicación automáticamente</span><input type="checkbox" data-vista="ubic"${V.ubic ? ' checked' : ''}></label></div>
     <div class="card"><a href="#/medidas"><b>Qué registro cada día</b></a><p class="mute peq" style="margin:4px 0 0">Ánimo, dopamina, horas… y lo que significa cada número</p></div>
     <div class="card"><a href="#/items"><b>Ítems del test de interacciones</b></a></div>
