@@ -3,7 +3,7 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -77,10 +77,11 @@ const guardarCfg = () => localStorage.setItem('diario_cfg', JSON.stringify(cfg))
 const vivas = () => [...S.entradas.values()].filter(e => !e.borrado && TIPOS[e.tipo]);
 
 /* ---------- aspecto (solo de este dispositivo) ---------- */
-const V = (() => { const d = { tema: 'auto', letra: '16', previa: '2', ubic: true }; try { return { ...d, ...JSON.parse(localStorage.getItem('diario_vista') || '{}') }; } catch { return d; } })();
+const V = (() => { const d = { tema: 'auto', letra: '16', tipo: 'sistema', aire: '1.4375', previa: '2', ubic: true }; try { return { ...d, ...JSON.parse(localStorage.getItem('diario_vista') || '{}') }; } catch { return d; } })();
 if (!V.v2) { V.v2 = true; V.letra = '16'; } // tamaño nuevo de serie, igual que en Simplenote
+const TIPOGRAFIAS = { sistema: ['Normal', 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'], serif: ['Con serifa (libro)', '"Noto Serif",Georgia,serif'], mono: ['Máquina de escribir', '"Droid Sans Mono",Consolas,monospace'], mano: ['Manuscrita', '"Dancing Script",cursive'] };
 function aplicarVista() {
-  const r = document.documentElement; r.dataset.tema = V.tema; r.style.setProperty('--fs', V.letra + 'px'); r.style.setProperty('--lineas', V.previa);
+  const r = document.documentElement; r.dataset.tema = V.tema; r.style.setProperty('--fs', V.letra + 'px'); r.style.setProperty('--ff', (TIPOGRAFIAS[V.tipo] || TIPOGRAFIAS.sistema)[1]); r.style.setProperty('--lh', V.aire); r.style.setProperty('--lineas', V.previa);
   const oscuro = V.tema === 'oscuro' || (V.tema === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
   $$('meta[name=theme-color]').forEach(m => { m.removeAttribute('media'); m.content = oscuro ? '#16191c' : '#f3efe7'; });
 }
@@ -1010,7 +1011,8 @@ async function vAjustes() {
       <div class="fila"><button id="sync">Sincronizar ahora</button></div>
       <p class="mute peq">${n} entradas · ${nn} notas en este dispositivo · versión ${VERSION}</p></div>
     <div class="card"><b>Aspecto</b>
-      ${[['previa', 'Vista previa de las entradas', [['0', 'Solo título'], ['2', '2 líneas de texto'], ['5', '5 líneas de texto']]], ['tema', 'Tema', [['auto', 'Como el móvil'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]], ['letra', 'Tamaño de letra', [['14', 'Pequeña'], ['16', 'Normal'], ['18', 'Grande'], ['21', 'Muy grande']]]].map(([k, n, os]) => `<label class="op"><span>${n}</span><select data-vista="${k}">${os.map(([v, t]) => `<option value="${v}"${V[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
+      ${[['previa', 'Vista previa de las entradas', [['0', 'Solo título'], ['2', '2 líneas de texto'], ['5', '5 líneas de texto']]], ['tema', 'Tema', [['auto', 'Como el móvil'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]], ['letra', 'Tamaño de letra', [['14', '14 · Pequeña'], ['15', '15'], ['16', '16 · Normal'], ['17', '17'], ['18', '18 · Grande'], ['20', '20'], ['22', '22 · Muy grande']]], ['tipo', 'Tipografía', Object.entries(TIPOGRAFIAS).map(([k, t]) => [k, t[0]])], ['aire', 'Interlineado', [['1.25', 'Compacto'], ['1.4375', 'Normal'], ['1.65', 'Amplio'], ['1.9', 'Muy amplio']]]].map(([k, n, os]) => `<label class="op"><span>${n}</span><select data-vista="${k}">${os.map(([v, t]) => `<option value="${v}"${V[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
+      <p class="texto muestra" aria-label="Muestra de la letra">Así se verá el texto de tus entradas al escribir y al leer. 0123456789</p>
       <label class="op"><span>Añadir la ubicación automáticamente</span><input type="checkbox" data-vista="ubic"${V.ubic ? ' checked' : ''}></label></div>
     <div class="card"><a href="#/medidas"><b>Qué registro cada día</b></a><p class="mute peq" style="margin:4px 0 0">Ánimo, dopamina, horas… y lo que significa cada número</p></div>
     <div class="card"><a href="#/items"><b>Ítems del test de interacciones</b></a></div>
