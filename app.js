@@ -56,6 +56,10 @@ const meta = async (k, v) => { if (v === undefined) return (await idbGet('meta',
 /* ---------- estado ---------- */
 const S = { entradas: new Map(), notas: new Map(), items: new Map(), cola: 0, sincronizando: false, error: '' };
 const cfg = (() => { try { return JSON.parse(localStorage.getItem('diario_cfg') || '{}'); } catch { return {}; } })();
+// Los enlaces antiguos llevaban la dirección de pruebas (/dev), que Google bloquea fuera del editor
+const SERVIDOR = 'https://script.google.com/macros/s/AKfycbwK7UjARqSzAAO1LZb4gy_JyE4rU2ST40SN-GA4BKpmvwR-AlK0X_e41do5vteFRkCJ/exec';
+const urlBuena = u => /\/dev$/.test(u || '') ? SERVIDOR : u;
+cfg.u = urlBuena(cfg.u);
 const guardarCfg = () => localStorage.setItem('diario_cfg', JSON.stringify(cfg));
 const vivas = () => [...S.entradas.values()].filter(e => !e.borrado);
 const ordenadas = () => vivas().sort((a, b) => (b.fecha + b.creado).localeCompare(a.fecha + a.creado));
@@ -228,7 +232,7 @@ function campoEtiquetas(iniciales) {
   let lista = [...(iniciales || [])];
   const id = 'et' + rid();
   const html = `<label for="${id}">Etiquetas</label><div class="etq"><div class="chips" data-lista></div>
-    <input id="${id}" type="text" autocomplete="off" autocapitalize="off" placeholder="Escribe y pulsa Intro"><div class="sug" data-sug></div></div>`;
+    <input id="${id}" type="text" autocomplete="off" autocapitalize="off" placeholder="Añadir una etiqueta…" enterkeyhint="done"><div class="sug" data-sug></div></div>`;
   let raiz;
   const pintar = () => {
     $('[data-lista]', raiz).innerHTML = lista.map((t, i) => `<button type="button" class="chip on" data-i="${i}">${esc(t)} <span class="x" aria-label="Quitar">×</span></button>`).join('');
@@ -331,7 +335,9 @@ const vista = () => $('#vista');
 function ruta() { const h = location.hash.replace(/^#\/?/, ''); const [p, q] = h.split('?'); return { partes: p.split('/').filter(Boolean), q: new URLSearchParams(q || '') }; }
 let renderActual = null;
 function refrescar() { if (renderActual && !document.querySelector('[data-editando]')) renderActual(); }
-function poner(titulo, html, {atras = false, tab = ''} = {}) {
+function poner(titulo, html, {atras = false, tab = '', hoja = false} = {}) {
+  document.body.classList.toggle('escribiendo', hoja);
+  $('#acciones').hidden = !hoja;
   $('#titulo').textContent = titulo;
   $('#atras').hidden = !atras;
   $$('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === tab));
@@ -430,6 +436,24 @@ function ligarSeguimiento(ta) {
   window.visualViewport?.addEventListener('resize', () => seguirCursor(ta));
 }
 
+function montarHoja(form, txt) {
+  const panel = $('#panel');
+  $('#btnGuardar').onclick = () => form.requestSubmit();
+  $('#btnInfo').onclick = () => { panel.hidden = !panel.hidden; $('#btnInfo').setAttribute('aria-expanded', !panel.hidden); if (!panel.hidden) document.activeElement?.blur(); };
+  $('#btnInfo').setAttribute('aria-expanded', 'false');
+  $('#cerrarPanel').onclick = () => $('#btnInfo').click();
+  const alto = () => {
+    if (!txt.isConnected) { removeEventListener('resize', alto); return; }
+    const y = scrollY, libre = innerHeight - $('#top').offsetHeight - $('#et').offsetHeight;
+    txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight, libre) + 'px';
+    if (scrollY !== y) scrollTo(0, y);
+  };
+  addEventListener('resize', alto); alto();
+  txt.addEventListener('input', () => { alto(); seguirCursor(txt); });
+  ligarSeguimiento(txt);
+  return alto;
+}
+
 async function vEditor(tipo, id) {
   const existente = id ? S.entradas.get(id) : null;
   if (id && !existente) { poner('Entrada', '<p class="vacio">No encuentro esta entrada.</p>', {atras:true}); return; }
@@ -458,36 +482,46 @@ async function vEditor(tipo, id) {
   }).join('') : '<p class="mute">No hay ítems activos. Créalos en Ajustes › Ítems del test.</p>';
 
   const d = e.datos || {};
-  poner(existente ? 'Editar' : (tipo === 'normal' ? 'Nueva entrada' : TIPOS[tipo]), `<form data-editando autocomplete="off">
+  const hoja = tipo === 'normal';
+  const extras = `<label>Fotos</label><div id="fotos"></div>
+      <label class="fila" style="margin-top:6px"><button type="button" id="addFoto">＋ Añadir foto</button></label>
+      <input type="file" id="fileFoto" accept="image/*" hidden>
+      <div id="escalas">${escalaHTML('animo', 'Ánimo', vals.animo)}${escalaHTML('satisfaccion', 'Satisfacción', vals.satisfaccion)}</div>
+      <div class="horas">${NUMS.filter(n => !n.esc).map(n => `<div><label for="n-${n.k}">${n.n} (h)</label><input id="n-${n.k}" data-num="${n.k}" type="number" inputmode="decimal" min="0" max="24" step="0.25" value="${esc(e[n.k])}"></div>`).join('')}</div>`;
+  const avisoBorrador = `${borrador && borrador.id === base.id ? '<p class="mute peq">Borrador recuperado. <button type="button" id="descartar">Descartar borrador</button></p>' : ''}`;
+  poner(existente ? 'Editar' : (hoja ? 'Nueva entrada' : TIPOS[tipo]), hoja ? `<form data-editando class="fhoja" autocomplete="off">
+    <textarea id="txt" class="hoja" aria-label="Texto"></textarea>
+    <div id="et">${et.html}</div>
+    <div id="panel" hidden>
+      <label for="fecha">Fecha</label><div class="cabecera"><input type="date" id="fecha" value="${esc(e.fecha)}"><span class="mute peq" id="letra"></span></div>
+      <label>Ubicación</label><div class="lugar" id="lugar"></div>
+      ${extras}
+      ${avisoBorrador}
+      <button type="button" class="prim" id="cerrarPanel">Volver a escribir</button>
+    </div>
+  </form>` : `<form data-editando autocomplete="off">
     <div class="cabecera"><input type="date" id="fecha" value="${esc(e.fecha)}" required aria-label="Fecha"><span class="mute peq" id="letra"></span><button type="submit" class="prim guardar">Guardar</button></div>
     ${tipo === 'experimento' ? `
       <label for="pred">Antes · predicción observable</label><textarea id="pred" rows="4" placeholder="Qué crees que va a pasar, de forma que se pueda comprobar">${esc(d.prediccion || '')}</textarea>
       ${escalaHTML('confianza', 'Confianza (0-100)', d.confianza ?? '', {}).replace('max="10"', 'max="100"').replace('value="5"', 'value="50"')}
       <label for="hechos">Después · solo hechos ${existente ? '' : '(puedes rellenarlo más tarde)'}</label><textarea id="hechos" rows="4" placeholder="Qué pasó, sin interpretar">${esc(d.hechos || '')}</textarea>`
     : tipo === 'test' ? `<div id="test">${bloqueTest()}</div><label for="txt">Texto (opcional)</label><textarea id="txt" style="min-height:20vh"></textarea>`
-    : `<textarea id="txt" class="hoja" aria-label="Texto" placeholder="Escribe…"></textarea>`}
+    : ''}
     <div class="lugar" id="lugar"></div>
     <div id="et">${et.html}</div>
-    <details class="reg"${NUMS.some(n => e[n.k] !== '' && e[n.k] !== undefined) || (e.fotos || []).length ? ' open' : ''}><summary>Foto y registro (opcional)</summary>
-      <label>Fotos</label><div id="fotos"></div>
-      <label class="fila" style="margin-top:6px"><button type="button" id="addFoto">＋ Añadir foto</button></label>
-      <input type="file" id="fileFoto" accept="image/*" hidden>
-      <div id="escalas">${escalaHTML('animo', 'Ánimo', vals.animo)}${escalaHTML('satisfaccion', 'Satisfacción', vals.satisfaccion)}</div>
-      <div class="horas">${NUMS.filter(n => !n.esc).map(n => `<div><label for="n-${n.k}">${n.n} (h)</label><input id="n-${n.k}" data-num="${n.k}" type="number" inputmode="decimal" min="0" max="24" step="0.25" value="${esc(e[n.k])}"></div>`).join('')}</div>
-    </details>
-    ${borrador && borrador.id === base.id ? '<p class="mute peq">Borrador recuperado. <button type="button" id="descartar">Descartar borrador</button></p>' : ''}
-  </form>`, { atras: true, tab: 'inicio' });
+    <details class="reg"${NUMS.some(n => e[n.k] !== '' && e[n.k] !== undefined) || (e.fotos || []).length ? ' open' : ''}><summary>Foto y registro (opcional)</summary>${extras}</details>
+    ${avisoBorrador}
+  </form>`, { atras: true, tab: 'inicio', hoja });
 
   fijarAltoCabecera();
   const form = $('form', vista());
   const txt = $('#txt');
   // El texto se pone con .value (nunca con innerHTML) para que no se pierda ni un carácter
   if (txt) txt.value = borrador && borrador.id === base.id && borrador.campos.texto !== undefined ? borrador.campos.texto : (e.texto || '');
-  const autoAlto = () => { if (!txt) return; txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight + 2, window.innerHeight * (tipo === 'test' ? .2 : .6)) + 'px'; };
-  autoAlto(); txt?.addEventListener('input', () => { autoAlto(); seguirCursor(txt); });
-  if (txt && tipo !== 'test') ligarSeguimiento(txt);
-  if (!existente && txt && tipo === 'normal') txt.focus();
+  const autoAlto = () => { if (!txt) return; txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight + 2, innerHeight * .2) + 'px'; };
+  if (!hoja) { autoAlto(); txt?.addEventListener('input', autoAlto); }
   et.montar($('#et input'));
+  if (hoja) { montarHoja(form, txt); if (!existente) txt.focus(); }
   montarEscalas($('#escalas'), vals);
   const conf = { confianza: d.confianza ?? '' };
   if (tipo === 'experimento') {
@@ -688,18 +722,17 @@ function vNota(id) {
   const claveB = 'borrador:nota:' + (existente ? n.id : 'nueva');
   let b = null; try { b = JSON.parse(localStorage.getItem(claveB) || 'null'); } catch {}
   const et = campoEtiquetas(n.etiquetas);
-  poner(existente ? tituloNota(n) : 'Nueva nota', `<form data-editando>
+  poner(existente ? tituloNota(n) : 'Nueva nota', `<form data-editando class="fhoja">
     <textarea id="txt" class="hoja" aria-label="Nota"></textarea><div id="et">${et.html}</div>
-    ${existente?.escrita_el ? `<p class="mute peq">Creada el ${esc(fechaHora(existente.escrita_el))}</p>` : ''}
-    <button class="prim guardar">Guardar</button>
+    <div id="panel" hidden>${existente?.escrita_el ? `<p class="mute peq">Creada el ${esc(fechaHora(existente.escrita_el))}</p>` : ''}
     ${existente ? '<div class="fila" style="margin-top:10px"><button type="button" id="copiar">Copiar</button><button type="button" id="borrar" class="peligro">Borrar</button></div>' : ''}
-  </form>`, { atras: true, tab: 'notas' });
+    <button type="button" class="prim" id="cerrarPanel">Volver a escribir</button></div>
+  </form>`, { atras: true, tab: 'notas', hoja: true });
   const txt = $('#txt'), original = existente?.texto || '';
   txt.value = b && b.id === n.id ? b.texto : original;
-  const alto = () => { txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight + 2, innerHeight * .55) + 'px'; }; alto();
-  ligarSeguimiento(txt);
-  txt.addEventListener('input', () => { alto(); seguirCursor(txt); try { localStorage.setItem(claveB, JSON.stringify({ id: n.id, texto: txt.value })); } catch {} });
+  txt.addEventListener('input', () => { try { localStorage.setItem(claveB, JSON.stringify({ id: n.id, texto: txt.value })); } catch {} });
   et.montar($('#et input'));
+  montarHoja($('form', vista()), txt); if (!existente) txt.focus();
   $('form').onsubmit = async ev => {
     ev.preventDefault();
     const igual = existente && txt.value === original.replace(/\r\n?/g, '\n');
@@ -839,7 +872,7 @@ async function iniciar() {
   // Emparejamiento: #emparejar=<base64url {u,k}>
   const m = location.hash.match(/^#emparejar=([A-Za-z0-9_\-=]+)/);
   if (m) {
-    try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); cfg.u = j.u; cfg.k = j.k; guardarCfg(); setTimeout(() => aviso('Conectado con Google'), 300); }
+    try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); cfg.u = urlBuena(j.u); cfg.k = j.k; guardarCfg(); setTimeout(() => aviso('Conectado con Google'), 300); }
     catch { setTimeout(() => aviso('Enlace de emparejamiento no válido'), 300); }
     history.replaceState(null, '', location.pathname + '#/');
   }
@@ -855,7 +888,11 @@ async function iniciar() {
   addEventListener('offline', pintarEstado);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
   setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 120000);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const habia = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !$('form[data-editando]')) location.reload(); });
+    navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); })).catch(() => {});
+  }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 }
 window.__diario = { S, api, sincronizar, idbAll, meta, cfg: () => ({ emparejado: !!cfg.u }) };

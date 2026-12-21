@@ -126,9 +126,28 @@ svg.graf circle{fill:var(--card);stroke:var(--acc);stroke-width:1.6}
 form[data-editando]{padding-bottom:24px}
 
 /* Hoja en blanco al escribir */
-form[data-editando] textarea.hoja{background:transparent;border:0;border-radius:0;padding:6px 2px 24px;font:19px/1.7 var(--serif);min-height:60vh;box-shadow:none;outline:none}
+form[data-editando] textarea.hoja{display:block;overflow:hidden;background:transparent;border:0;border-radius:0;padding:16px var(--pad) 30vh;font:18px/1.6 var(--sans);box-shadow:none;outline:none}
 form[data-editando] textarea.hoja::placeholder{color:var(--mute);opacity:.6}
 form[data-editando] .cabecera{position:sticky;top:var(--hh,58px);z-index:4;display:flex;align-items:center;gap:10px;background:var(--bg);padding:6px 0;margin:0 0 4px;border-bottom:1px solid var(--line)}
 form[data-editando] .cabecera input[type=date]{width:auto;flex:0 0 auto;min-height:38px;border:0;background:transparent;padding:4px 0;font-weight:600}
 form[data-editando] .cabecera #letra{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 form[data-editando] .cabecera .guardar{position:static;box-shadow:none;margin-top:0;font-size:16px;margin-left:auto;width:auto;min-height:38px;padding:6px 18px}
+[hidden]{display:none!important}
+#acciones{display:flex;gap:4px;align-items:center}
+#btnInfo{border:0;background:none;font-size:24px;line-height:1;padding:0 10px}
+#btnGuardar{min-height:38px;padding:6px 16px}
+body.escribiendo{padding-bottom:0}
+body.escribiendo #tabs,body.escribiendo #estado{display:none}
+body.escribiendo header#top{border-bottom:0}
+body.escribiendo main{padding:0}
+form.fhoja[data-editando]{padding-bottom:0}
+.fhoja #et{position:sticky;bottom:0;background:var(--bg);padding:4px var(--pad) calc(6px + env(safe-area-inset-bottom))}
+.fhoja #et label{display:none}
+.fhoja #et input{border:0;background:none;padding:8px 0;outline:none}
+.fhoja #et .chips:empty,.fhoja #et .sug{display:none}
+.fhoja #et:focus-within .sug{display:flex;flex-wrap:nowrap;overflow-x:auto}
+.fhoja #et .sug .chip{flex:none}
+#panel{position:fixed;inset:var(--hh,58px) 0 0;z-index:6;overflow:auto;background:var(--bg);padding:8px var(--pad) 32px}
+#panel #cerrarPanel{width:100%;margin-top:20px}
+form.fhoja #panel .cabecera{position:static;border:0;margin:0}
+form.fhoja[data-editando] textarea#txt.hoja{font:18px/1.6 var(--sans)}
