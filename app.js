@@ -190,6 +190,7 @@ function pintarEstado() {
   else t = '✓ Guardado';
   e.textContent = t; e.classList.toggle('mal', mal);
 }
+$('#estado').addEventListener('click', () => aviso(S.error ? 'Error: ' + S.error : $('#estado').textContent));
 
 /* ---------- lugar ---------- */
 async function nombreLugar(lat, lon) {
@@ -394,6 +395,41 @@ function vInicio() {
 }
 
 /* ---- Editor de entradas ---- */
+const fijarAltoCabecera = () => document.documentElement.style.setProperty('--hh', ($('#top')?.offsetHeight || 58) + 'px');
+addEventListener('resize', fijarAltoCabecera); addEventListener('load', fijarAltoCabecera);
+/* ---------- hoja en blanco: la pantalla baja sola al escribir ---------- */
+function yDelCursor(ta) {
+  const cs = getComputedStyle(ta), d = document.createElement('div');
+  for (const p of ['fontFamily','fontSize','fontWeight','fontStyle','lineHeight','letterSpacing','wordSpacing','textIndent','tabSize','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','boxSizing']) d.style[p] = cs[p];
+  d.style.position = 'absolute'; d.style.visibility = 'hidden'; d.style.left = '-9999px'; d.style.top = '0';
+  d.style.whiteSpace = 'pre-wrap'; d.style.overflowWrap = 'break-word'; d.style.width = ta.getBoundingClientRect().width + 'px';
+  d.textContent = ta.value.slice(0, ta.selectionStart);
+  const m = document.createElement('span'); m.textContent = '\u200b'; d.appendChild(m);
+  document.body.appendChild(d);
+  const y = m.offsetTop, h = m.offsetHeight || parseFloat(cs.lineHeight) || 24;
+  d.remove();
+  return { y, h };
+}
+let seguirT = 0;
+function seguirCursor(ta) {
+  cancelAnimationFrame(seguirT);
+  seguirT = requestAnimationFrame(() => {
+    if (document.activeElement !== ta) return;
+    const vv = window.visualViewport, vt = vv ? vv.offsetTop : 0, vh = vv ? vv.height : window.innerHeight;
+    const topLibre = vt + ($('#top')?.offsetHeight || 0) + ($('.cabecera')?.offsetHeight || 0);
+    const { y, h } = yDelCursor(ta);
+    const linea = ta.getBoundingClientRect().top + y;       // posición en pantalla de la línea del cursor
+    const alto = vt + vh - topLibre;
+    const rel = linea + h - topLibre;
+    if (rel > alto * 0.55) window.scrollBy(0, rel - alto * 0.45);
+    else if (linea < topLibre + 8) window.scrollBy(0, linea - topLibre - alto * 0.3);
+  });
+}
+function ligarSeguimiento(ta) {
+  ['keyup', 'click', 'focus'].forEach(ev => ta.addEventListener(ev, () => seguirCursor(ta)));
+  window.visualViewport?.addEventListener('resize', () => seguirCursor(ta));
+}
+
 async function vEditor(tipo, id) {
   const existente = id ? S.entradas.get(id) : null;
   if (id && !existente) { poner('Entrada', '<p class="vacio">No encuentro esta entrada.</p>', {atras:true}); return; }
@@ -423,32 +459,33 @@ async function vEditor(tipo, id) {
 
   const d = e.datos || {};
   poner(existente ? 'Editar' : (tipo === 'normal' ? 'Nueva entrada' : TIPOS[tipo]), `<form data-editando autocomplete="off">
-    <div class="cabecera"><input type="date" id="fecha" value="${esc(e.fecha)}" required aria-label="Fecha"><span class="mute peq" id="letra"></span></div>
+    <div class="cabecera"><input type="date" id="fecha" value="${esc(e.fecha)}" required aria-label="Fecha"><span class="mute peq" id="letra"></span><button type="submit" class="prim guardar">Guardar</button></div>
     ${tipo === 'experimento' ? `
       <label for="pred">Antes · predicción observable</label><textarea id="pred" rows="4" placeholder="Qué crees que va a pasar, de forma que se pueda comprobar">${esc(d.prediccion || '')}</textarea>
       ${escalaHTML('confianza', 'Confianza (0-100)', d.confianza ?? '', {}).replace('max="10"', 'max="100"').replace('value="5"', 'value="50"')}
       <label for="hechos">Después · solo hechos ${existente ? '' : '(puedes rellenarlo más tarde)'}</label><textarea id="hechos" rows="4" placeholder="Qué pasó, sin interpretar">${esc(d.hechos || '')}</textarea>`
     : tipo === 'test' ? `<div id="test">${bloqueTest()}</div><label for="txt">Texto (opcional)</label><textarea id="txt" style="min-height:20vh"></textarea>`
-    : `<textarea id="txt" aria-label="Texto" placeholder="Escribe…"></textarea>`}
+    : `<textarea id="txt" class="hoja" aria-label="Texto" placeholder="Escribe…"></textarea>`}
     <div class="lugar" id="lugar"></div>
     <div id="et">${et.html}</div>
-    <label>Fotos</label><div id="fotos"></div>
-    <label class="fila" style="margin-top:6px"><button type="button" id="addFoto">＋ Añadir foto</button></label>
-    <input type="file" id="fileFoto" accept="image/*" hidden>
-    <details class="reg"${NUMS.some(n => e[n.k] !== '' && e[n.k] !== undefined) ? ' open' : ''}><summary>Registro (opcional)</summary>
+    <details class="reg"${NUMS.some(n => e[n.k] !== '' && e[n.k] !== undefined) || (e.fotos || []).length ? ' open' : ''}><summary>Foto y registro (opcional)</summary>
+      <label>Fotos</label><div id="fotos"></div>
+      <label class="fila" style="margin-top:6px"><button type="button" id="addFoto">＋ Añadir foto</button></label>
+      <input type="file" id="fileFoto" accept="image/*" hidden>
       <div id="escalas">${escalaHTML('animo', 'Ánimo', vals.animo)}${escalaHTML('satisfaccion', 'Satisfacción', vals.satisfaccion)}</div>
       <div class="horas">${NUMS.filter(n => !n.esc).map(n => `<div><label for="n-${n.k}">${n.n} (h)</label><input id="n-${n.k}" data-num="${n.k}" type="number" inputmode="decimal" min="0" max="24" step="0.25" value="${esc(e[n.k])}"></div>`).join('')}</div>
     </details>
-    <button type="submit" class="prim guardar">Guardar</button>
     ${borrador && borrador.id === base.id ? '<p class="mute peq">Borrador recuperado. <button type="button" id="descartar">Descartar borrador</button></p>' : ''}
   </form>`, { atras: true, tab: 'inicio' });
 
+  fijarAltoCabecera();
   const form = $('form', vista());
   const txt = $('#txt');
   // El texto se pone con .value (nunca con innerHTML) para que no se pierda ni un carácter
   if (txt) txt.value = borrador && borrador.id === base.id && borrador.campos.texto !== undefined ? borrador.campos.texto : (e.texto || '');
-  const autoAlto = () => { if (!txt) return; txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight + 2, window.innerHeight * (tipo === 'test' ? .2 : .45)) + 'px'; };
-  autoAlto(); txt?.addEventListener('input', autoAlto);
+  const autoAlto = () => { if (!txt) return; txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight + 2, window.innerHeight * (tipo === 'test' ? .2 : .6)) + 'px'; };
+  autoAlto(); txt?.addEventListener('input', () => { autoAlto(); seguirCursor(txt); });
+  if (txt && tipo !== 'test') ligarSeguimiento(txt);
   if (!existente && txt && tipo === 'normal') txt.focus();
   et.montar($('#et input'));
   montarEscalas($('#escalas'), vals);
@@ -652,7 +689,7 @@ function vNota(id) {
   let b = null; try { b = JSON.parse(localStorage.getItem(claveB) || 'null'); } catch {}
   const et = campoEtiquetas(n.etiquetas);
   poner(existente ? tituloNota(n) : 'Nueva nota', `<form data-editando>
-    <textarea id="txt" aria-label="Nota" style="min-height:55vh"></textarea><div id="et">${et.html}</div>
+    <textarea id="txt" class="hoja" aria-label="Nota"></textarea><div id="et">${et.html}</div>
     ${existente?.escrita_el ? `<p class="mute peq">Creada el ${esc(fechaHora(existente.escrita_el))}</p>` : ''}
     <button class="prim guardar">Guardar</button>
     ${existente ? '<div class="fila" style="margin-top:10px"><button type="button" id="copiar">Copiar</button><button type="button" id="borrar" class="peligro">Borrar</button></div>' : ''}
@@ -660,7 +697,8 @@ function vNota(id) {
   const txt = $('#txt'), original = existente?.texto || '';
   txt.value = b && b.id === n.id ? b.texto : original;
   const alto = () => { txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight + 2, innerHeight * .55) + 'px'; }; alto();
-  txt.addEventListener('input', () => { alto(); try { localStorage.setItem(claveB, JSON.stringify({ id: n.id, texto: txt.value })); } catch {} });
+  ligarSeguimiento(txt);
+  txt.addEventListener('input', () => { alto(); seguirCursor(txt); try { localStorage.setItem(claveB, JSON.stringify({ id: n.id, texto: txt.value })); } catch {} });
   et.montar($('#et input'));
   $('form').onsubmit = async ev => {
     ev.preventDefault();
