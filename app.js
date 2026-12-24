@@ -3,7 +3,7 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -31,12 +31,29 @@ const MED = Object.fromEntries(MEDIDAS.map(m => [m.k, m]));
 const hay = v => v !== '' && v !== undefined && v !== null;
 const TIPOS = {normal:'Entrada', test:'Test de interacciones', experimento:'Experimento'};
 
+/* ---------- iconos y colores ---------- */
+const ic = d => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC = {
+  lapiz: ic('<path d="M4 20l1-4.5L16.2 4.3a1.8 1.8 0 0 1 2.6 0l.9.9a1.8 1.8 0 0 1 0 2.6L8.5 19z"/><path d="M14.5 6l3.5 3.5"/>'),
+  marca: ic('<path d="M6 21V4.5C6 3.7 6.7 3 7.5 3h9c.8 0 1.5.7 1.5 1.5V21l-6-4.5z"/>'),
+  nota: ic('<path d="M6 3h8l5 5v11.5c0 .8-.7 1.5-1.5 1.5h-11C5.700 21 5 20.300 5 19.500v-15C5 3.700 5.300 3 6 3z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
+  grafica: ic('<path d="M4 4v16h16"/><path d="M7.500 15l3.500-4 3 2.500L19 7"/>'),
+  test: ic('<rect x="4" y="3" width="16" height="18" rx="2.500"/><path d="M8 8.500l1.200 1.200L11.500 7.500M8 15l1.200 1.200 2.300-2.200M14.500 9H17M14.500 15.500H17"/>'),
+  medir: ic('<path d="M5 20V11M12 20V4M19 20v-6"/>'),
+  ajustes: ic('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
+  ojo: ic('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>'),
+};
+// Del 0 (noche cerrada) al 10 (pleno día). El mismo código de color en toda la app
+const CIELO = ['#2b2f63','#3a3f86','#4e55a8','#6c74c4','#959ddc','#b9bce6','#dcc3dc','#f0bfc0','#f7bf98','#f9c870','#fbd551'];
+const cielo = v => { const i = Math.max(0, Math.min(10, Math.round(+v))); return `background:${CIELO[i]};color:${i < 4 ? '#fff' : '#171b3a'};`; };
+
 /* ---------- fechas ---------- */
 const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 /** Día del diario: hasta la hora de corte (8:00 de serie, se cambia en Ajustes) cuenta como el día anterior */
 const diaDiario = (t = new Date()) => { const d = new Date(t); if (d.getHours() < +V.corte) d.setDate(d.getDate() - 1); return iso(d); };
 const palabras = t => (String(t || '').match(/\S+/g) || []).length;
 const palabrasDe = e => palabras(e.texto) + palabras(e.datos?.prediccion) + palabras(e.datos?.hechos);
+const nNum = n => n.toLocaleString('es-ES', { useGrouping: 'always' });
 const nPal = n => n.toLocaleString('es-ES', { useGrouping: 'always' }) + (n === 1 ? ' palabra' : ' palabras');
 const fechaDe = s => { const [y,m,d] = String(s).split('-').map(Number); return new Date(y, m-1, d); };
 const tituloFecha = s => { if (!s) return 'Sin fecha'; const d = fechaDe(s); return LETRAS[d.getDay()] + ' ' + String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear(); };
@@ -77,6 +94,9 @@ cfg.u = urlBuena(cfg.u);
 const guardarCfg = () => localStorage.setItem('diario_cfg', JSON.stringify(cfg));
 // Las filas de tipo "dia" (registro del día) y "ajustes" no son entradas
 const vivas = () => [...S.entradas.values()].filter(e => !e.borrado && TIPOS[e.tipo]);
+const nombreTipo = e => e.tipo === 'test' ? (cuest(e.datos?.c || 'test')?.nombre || e.datos?.nombre || 'Cuestionario') : (TIPOS[e.tipo] || e.tipo);
+/** Días con algo escrito (las entradas que solo tienen fotos no cuentan) */
+const diasEscritos = (mes = '') => new Set(vivas().filter(e => e.fecha?.startsWith(mes) && palabrasDe(e)).map(e => e.fecha));
 
 /* ---------- aspecto (solo de este dispositivo) ---------- */
 const V = (() => { const d = { tema: 'auto', letra: '16', tipo: 'sistema', aire: '1.4375', corte: '8', previa: '2', ubic: true }; try { return { ...d, ...JSON.parse(localStorage.getItem('diario_vista') || '{}') }; } catch { return d; } })();
@@ -85,7 +105,7 @@ const TIPOGRAFIAS = { sistema: ['Normal', 'system-ui,-apple-system,"Segoe UI",Ro
 function aplicarVista() {
   const r = document.documentElement; r.dataset.tema = V.tema; r.style.setProperty('--fs', V.letra + 'px'); r.style.setProperty('--ff', (TIPOGRAFIAS[V.tipo] || TIPOGRAFIAS.sistema)[1]); r.style.setProperty('--lh', V.aire); r.style.setProperty('--lineas', V.previa);
   const oscuro = V.tema === 'oscuro' || (V.tema === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
-  $$('meta[name=theme-color]').forEach(m => { m.removeAttribute('media'); m.content = oscuro ? '#16191c' : '#f3efe7'; });
+  $$('meta[name=theme-color]').forEach(m => { m.removeAttribute('media'); m.content = oscuro ? '#10142b' : '#f4f6fc'; });
 }
 aplicarVista(); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', aplicarVista);
 
@@ -126,7 +146,7 @@ function montarRegistro(raiz, fecha, cambios = {}, alCambiar = () => {}) {
   const pintar = () => {
     base = regDia(fecha);
     raiz.innerHTML = visibles().filter(m => m.esc).map(m => `<div class="med" data-m="${m.k}"><div class="cab"><span>${esc(m.n)}</span><b></b></div>
-        <div class="pasos" role="group" aria-label="${esc(m.n)}">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-v="${n}">${n}</button>`).join('')}</div>
+        <div class="pasos" role="group" aria-label="${esc(m.n)}">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-v="${n}" style="--c:${CIELO[n]};--t:${n < 4 ? '#fff' : '#171b3a'}">${n}</button>`).join('')}</div>
         <div class="def" aria-live="polite"></div>
         <details class="toda"><summary>Ver toda la escala</summary>${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<div><b>${n}</b> ${esc(definicion(m.k, n))}</div>`).join('')}</details></div>`).join('')
       + `<div class="horas">${visibles().filter(m => !m.esc).map(m => `<div><label for="h-${m.k}">${esc(m.n)} (h)</label><input id="h-${m.k}" data-h="${m.k}" type="number" inputmode="decimal" min="0" max="24" step="any" value="${esc(val(m.k))}"></div>`).join('')}</div>`;
@@ -180,24 +200,38 @@ function haciaServidor(o, conTexto) {
   return f;
 }
 
+/** La foto puede terminar de subir antes de que se guarde la entrada: aquí se cambia el nombre provisional por el definitivo */
+async function ponerFotosSubidas(e) {
+  if (!(e.fotos || []).some(f => f.startsWith('local:'))) return false;
+  const m = await meta('fotosSubidas') || {}; let c = false;
+  e.fotos = e.fotos.map(f => m[f] ? (c = true, m[f]) : f);
+  return c;
+}
+/* Cambios sin confirmar por el servidor (clave -> revisión). Se anota al instante, antes de escribir en disco,
+   para que una descarga que llegue a la vez nunca pise lo que se acaba de escribir */
+const revs = new Map();
+function aCola(tabla, id) { const clave = tabla + ':' + id, rev = rid(); revs.set(clave, rev); return idbPut('cola', { clave, tabla, id, rev }); }
 async function encolar(tabla, obj) {
-  await idbPut(tabla, obj);
-  await idbPut('cola', { clave: tabla + ':' + obj.id, tabla, id: obj.id, rev: rid() });
+  revs.set(tabla + ':' + obj.id, rid());
+  if (tabla === 'entradas') await ponerFotosSubidas(obj);
+  await Promise.all([idbPut(tabla, obj), aCola(tabla, obj.id)]);
   S.cola = (await idbAll('cola')).length;
   pintarEstado();
   sincronizar();
 }
 
 async function subirFotosPendientes() {
+  for (const e of S.entradas.values()) if (await ponerFotosSubidas(e)) { await idbPut('entradas', e); await aCola('entradas', e.id); }
   const pend = (await idbAll('fotos')).filter(f => f.pendiente);
   for (const f of pend) {
     const b64 = f.dataUrl.split(',')[1];
     const { fileId } = await api('subirFoto', { b64, mime: 'image/jpeg', nombre: f.nombre });
+    await meta('fotosSubidas', { ...(await meta('fotosSubidas') || {}), [f.id]: fileId });
     await idbPut('fotos', { id: fileId, dataUrl: f.dataUrl });
     await idbDel('fotos', f.id);
     for (const e of S.entradas.values()) {
       const i = (e.fotos || []).indexOf(f.id);
-      if (i >= 0) { e.fotos[i] = fileId; await idbPut('entradas', e); await idbPut('cola', { clave: 'entradas:' + e.id, tabla: 'entradas', id: e.id }); }
+      if (i >= 0) { e.fotos[i] = fileId; await idbPut('entradas', e); await aCola('entradas', e.id); }
     }
   }
 }
@@ -206,7 +240,7 @@ async function completarLugares() {
   for (const e of S.entradas.values()) {
     if (e.lat && !e.lugar && !e.borrado) {
       const n = await nombreLugar(e.lat, e.lon);
-      if (n) { e.lugar = n; await idbPut('entradas', e); await idbPut('cola', { clave: 'entradas:' + e.id, tabla: 'entradas', id: e.id }); }
+      if (n) { e.lugar = n; await idbPut('entradas', e); await aCola('entradas', e.id); }
     }
   }
 }
@@ -232,31 +266,34 @@ async function sincronizar() {
       const r = await api('guardar', cuerpo);
       for (const g of r.guardadas) {
         const tabla = g.tabla === 'Entradas' ? 'entradas' : g.tabla === 'Notas' ? 'notas' : 'items';
-        const o = await idbGet(tabla, g.id);
-        const c = cola.find(x => x.clave === tabla + ':' + g.id);
-        const ya = c && await idbGet('cola', c.clave);
-        if (ya && ya.rev !== c.rev) continue; // se ha vuelto a cambiar mientras subía: sigue pendiente
-        if (o) { o.sync = g.sync; delete o._textoNuevo; await idbPut(tabla, o); S[tabla].set(o.id, o); }
-        if (c) await idbDel('cola', c.clave);
+        const o = await idbGet(tabla, g.id), clave = tabla + ':' + g.id, c = cola.find(x => x.clave === clave);
+        if (!c || revs.get(clave) !== c.rev) continue; // se ha vuelto a cambiar mientras subía: sigue pendiente
+        revs.delete(clave);
+        const ps = [idbDel('cola', clave)];
+        if (o) { o.sync = g.sync; delete o._textoNuevo; S[tabla].set(o.id, o); ps.push(idbPut(tabla, o)); }
+        await Promise.all(ps);
       }
     }
     const desde = await meta('ultimaSync') || '';
     const r = await api('pull', { desde });
-    const pendientes = new Set((await idbAll('cola')).map(c => c.clave));
+    let cambia = false; // solo se repinta si llega algo distinto a lo que ya hay aquí (no por lo que acaba de subir este aparato)
+    const distinta = (f, o) => { if (!o) return true; const l = haciaServidor(o, true); return Object.keys(f).some(k => k !== 'sync' && String(f[k] ?? '') !== String(l[k] ?? '')); };
     for (const [tablaS, tabla] of [['Entradas','entradas'], ['Notas','notas']]) {
       for (const f of r[tablaS] || []) {
-        if (pendientes.has(tabla + ':' + f.id)) continue;
+        if (revs.has(tabla + ':' + f.id)) continue;
+        if (distinta(f, S[tabla].get(f.id))) cambia = true;
         const o = desdeServidor(f);
-        await idbPut(tabla, o); S[tabla].set(o.id, o);
+        S[tabla].set(o.id, o); await idbPut(tabla, o);
       }
     }
     for (const it of r.Items || []) {
-      if (pendientes.has('items:' + it.id)) continue;
-      await idbPut('items', it); if (it.borrado) S.items.delete(it.id); else S.items.set(it.id, it);
+      if (revs.has('items:' + it.id)) continue;
+      const l = S.items.get(it.id); if (!l ? !it.borrado : Object.keys(it).some(k => k !== 'sync' && JSON.stringify(it[k]) !== JSON.stringify(l[k]))) cambia = true;
+      if (it.borrado) S.items.delete(it.id); else S.items.set(it.id, it); await idbPut('items', it);
     }
     await meta('ultimaSync', r.ahora);
     S.error = '';
-    if (r.Entradas?.length || r.Notas?.length || r.Items?.length) refrescar();
+    if (cambia) refrescar();
   } catch (err) {
     S.error = err.message === 'sin emparejar' ? '' : (err.message || 'error');
   } finally {
@@ -351,22 +388,21 @@ function escalaHTML(k, nombre, valor, {izq = '', der = '', anclas = null, ayuda 
   return `<div class="escala${set ? '' : ' sin'}" data-esc="${esc(k)}">
     <div class="cab"><span>${esc(nombre)}</span><b>${set ? esc(valor) : '–'}</b></div>
     ${ayuda ? `<div class="mute peq">${esc(ayuda)}</div>` : ''}
-    <input type="range" min="0" max="10" step="1" value="${set ? valor : 5}" aria-label="${esc(nombre)}">
+    ${k === 'confianza' ? `<input type="range" min="0" max="10" step="1" value="${set ? valor : 5}" aria-label="${esc(nombre)}">`
+      : `<div class="pasos" role="group" aria-label="${esc(nombre)}">${CIELO.map((c, n) => `<button type="button" data-v="${n}" aria-pressed="${set && String(valor) === String(n)}" style="--c:${c};--t:${n < 4 ? '#fff' : '#171b3a'}">${n}</button>`).join('')}</div>`}
     ${izq || der ? `<div class="polos"><span>0 · ${esc(izq)}</span><span>${esc(der)} · 10</span></div>` : ''}
     ${anclas ? `<div class="def">${set ? esc(anclas[valor] || '') : ''}</div>` : ''}
-    <button type="button" class="borrar-v"${set ? '' : ' hidden'}>Dejar sin responder</button></div>`;
+    ${k === 'confianza' ? `<button type="button" class="borrar-v"${set ? '' : ' hidden'}>Dejar sin responder</button>` : ''}</div>`;
 }
 function montarEscalas(raiz, valores, anclasDe = () => null) {
   const pinta = (box) => {
     const k = box.dataset.esc, v = valores[k], set = v !== undefined && v !== '';
     box.classList.toggle('sin', !set);
     $('.cab b', box).textContent = set ? v : '–';
-    $('.borrar-v', box).hidden = !set;
+    $$('[data-v]', box).forEach(b => b.setAttribute('aria-pressed', set && b.dataset.v === String(v)));
     const d = $('.def', box); if (d) d.textContent = set ? (anclasDe(k)?.[v] || '') : '';
   };
-  raiz.addEventListener('input', e => { if (e.target.type !== 'range') return; const box = e.target.closest('[data-esc]'); valores[box.dataset.esc] = String(e.target.value); pinta(box); });
-  raiz.addEventListener('pointerdown', e => { if (e.target.type !== 'range') return; const box = e.target.closest('[data-esc]'); if (valores[box.dataset.esc] === undefined || valores[box.dataset.esc] === '') { valores[box.dataset.esc] = String(e.target.value); pinta(box); } });
-  raiz.addEventListener('click', e => { const b = e.target.closest('.borrar-v'); if (!b) return; const box = b.closest('[data-esc]'); valores[box.dataset.esc] = ''; $('input', box).value = 5; pinta(box); });
+  raiz.addEventListener('click', e => { const b = e.target.closest('[data-esc] [data-v]'); if (!b) return; const box = b.closest('[data-esc]'), k = box.dataset.esc; valores[k] = String(valores[k] ?? '') === b.dataset.v ? '' : b.dataset.v; pinta(box); });
 }
 
 /* ---------- fotos ---------- */
@@ -384,6 +420,7 @@ function comprimir(file) {
   });
 }
 async function fotoSrc(id) {
+  if (id.startsWith('local:')) id = (await meta('fotosSubidas'))?.[id] || id;
   const c = await idbGet('fotos', id);
   if (c) return c.dataUrl;
   if (id.startsWith('local:')) return '';
@@ -397,7 +434,7 @@ function cargarFotos(raiz) {
 /* ---------- texto copiable ---------- */
 function comoTexto(e) {
   const l = [tituloFecha(e.fecha)];
-  if (e.tipo !== 'normal') l.push(TIPOS[e.tipo] || e.tipo);
+  if (e.tipo !== 'normal') l.push(nombreTipo(e));
   if (e.tipo === 'experimento') {
     const d = e.datos || {};
     l.push('', 'Predicción: ' + (d.prediccion || ''), 'Confianza: ' + (d.confianza ?? '') + '/100');
@@ -405,7 +442,7 @@ function comoTexto(e) {
   }
   if (e.tipo === 'test') {
     l.push('');
-    for (const a of Object.values(e.datos?.respuestas || {})) l.push(a.name + ': ' + a.value + (a.type === 'scale' ? '/10' : ''));
+    for (const a of Object.values(e.datos?.respuestas || {})) l.push(a.name + ': ' + a.value + (a.type === 'scale' ? '/10' : a.unit ? ' ' + a.unit : ''));
   }
   if (e.texto) l.push('', e.texto);
   const r = regDia(e.fecha), nums = MEDIDAS.filter(m => hay(r[m.k])).map(m => m.n + ' ' + r[m.k] + (m.esc ? '/10' : ' h'));
@@ -419,10 +456,12 @@ function comoTexto(e) {
 const vista = () => $('#vista');
 function ruta() { const h = location.hash.replace(/^#\/?/, ''); const [p, q] = h.split('?'); return { partes: p.split('/').filter(Boolean), q: new URLSearchParams(q || '') }; }
 let renderActual = null;
-function refrescar() { if (renderActual && !document.querySelector('[data-editando]')) renderActual(); }
+const ocupado = () => !!document.querySelector('[data-editando],.panelsel,[data-marcando]') || !!document.activeElement?.matches('#vista input,#vista textarea,#vista select');
+function refrescar() { if (renderActual && !ocupado()) renderActual(); }
 function poner(titulo, html, {atras = false, tab = '', hoja = false} = {}) {
   document.body.classList.toggle('escribiendo', hoja);
   $('#acciones').hidden = !hoja;
+  $('#btnMarca').hidden = true;
   $('#titulo').textContent = titulo;
   $('#atras').hidden = !atras;
   $$('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === tab));
@@ -432,11 +471,12 @@ let alSalir = null; // lo que haya que guardar antes de cambiar de pantalla
 function navegar() {
   if (alSalir) { const f = alSalir; alSalir = null; f(); }
   const { partes, q } = ruta();
-  const [a, b] = partes;
+  const [a, b, c] = partes;
+  cerrarPanel();
   window.scrollTo(0, 0);
   const r = !a ? () => vInicio()
-    : a === 'escribir' ? () => vEditor(q.get('tipo') || 'normal', b, q.get('fecha'))
-    : a === 'entrada' ? () => vEntrada(b)
+    : a === 'escribir' ? () => vEditor(q.get('tipo') || 'normal', b, q.get('fecha'), q.get('c') || 'test')
+    : a === 'entrada' ? () => vEntrada(b, q.get('f'))
     : a === 'historial' ? () => vHistorial(q)
     : a === 'calendario' ? () => vCalendario(b)
     : a === 'dia' ? () => vDia(b)
@@ -444,7 +484,13 @@ function navegar() {
     : a === 'nota' ? () => vNota(b)
     : a === 'graficas' ? () => vGraficas()
     : a === 'ajustes' ? () => vAjustes()
-    : a === 'items' ? () => vItems()
+    : a === 'items' ? () => vItems(b || 'test')
+    : a === 'cuestionarios' ? () => vCuestionarios()
+    : a === 'temas' ? () => vTemas()
+    : a === 'tema' ? () => c === 'buscar' ? vTemaBuscar(b) : vTema(b)
+    : a === 'listas' ? () => vListas()
+    : a === 'lista' ? () => vLista(b)
+    : a === 'mas' ? () => vMas()
     : a === 'medidas' ? () => vMedidas()
     : () => vInicio();
   renderActual = r; r();
@@ -461,24 +507,39 @@ function filaEntrada(e, q) {
   }
   resumen = resumen.replace(/\s+/g, ' ').trim().slice(0, 500);
   const abierto = e.tipo === 'experimento' && e.estado === 'abierto';
-  return `<a class="card ent" href="#/entrada/${esc(e.id)}"><div class="t"><b>${esc(tituloFecha(e.fecha))}</b>
-    ${e.tipo !== 'normal' ? `<span class="tipo${abierto ? ' abierto' : ''}">${esc(TIPOS[e.tipo])}${abierto ? ' · abierto' : ''}</span>` : ''}</div>
-    ${resumen && V.previa !== '0' ? `<p>${esc(resumen)}</p>` : ''}
-    ${(e.etiquetas || []).length ? `<div class="chips">${e.etiquetas.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}</a>`;
+  const an = regDia(e.fecha).animo, d = e.fecha ? fechaDe(e.fecha) : null;
+  return `<a class="ent dia" href="#/entrada/${esc(e.id)}" aria-label="${esc(tituloFecha(e.fecha))}"><span class="fch"${hay(an) ? ` style="${cielo(an)}"` : ''}><small>${d ? LETRAS[d.getDay()] : ''}</small><b>${d ? d.getDate() : '–'}</b><small>${d ? MESES[d.getMonth()].slice(0, 3) + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + String(d.getFullYear()).slice(2)) : ''}</small></span><span class="cu">
+    ${e.tipo !== 'normal' ? `<span class="tipo${abierto ? ' abierto' : ''}">${esc(nombreTipo(e))}${abierto ? ', abierto' : ''}</span>` : ''}
+    ${resumen && V.previa !== '0' ? `<span class="res">${esc(resumen)}</span>` : ''}
+    ${!resumen && (e.fotos || []).length ? `<span class="res mute">${e.fotos.length === 1 ? '1 foto' : e.fotos.length + ' fotos'}, sin texto</span>` : ''}
+    ${V.previa === '0' ? `<span class="res"><b>${esc(tituloFecha(e.fecha))}</b></span>` : ''}
+    ${(e.etiquetas || []).length ? `<span class="chips">${e.etiquetas.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</span>` : ''}</span></a>`;
+
 }
 
+/** Últimas 18 semanas: un cuadro por día, más intenso cuanto más se escribió */
+function mosaico(hoy) {
+  const w = new Map(); for (const e of vivas()) w.set(e.fecha, (w.get(e.fecha) || 0) + palabrasDe(e));
+  const lunes = masDias(hoy, -((fechaDe(hoy).getDay() + 6) % 7)); let h = '';
+  for (let s = 17; s >= 0; s--) for (let d = 0; d < 7; d++) { const f = masDias(lunes, d - s * 7), n = w.get(f) || 0; h += `<i class="${f > hoy ? 'x' : n ? 'n' + (n < 250 ? 1 : n < 700 ? 2 : n < 1500 ? 3 : 4) : ''}${f === hoy ? ' h' : ''}"></i>`; }
+  return `<div class="mosaico" aria-hidden="true">${h}</div>`;
+}
 function vInicio() {
   const hoy = diaDiario();
-  const todas = ordenadas();
+  const todas = ordenadas(), dias = diasEscritos();
   const abiertos = todas.filter(e => e.tipo === 'experimento' && e.estado === 'abierto');
   const md = hoy.slice(5);
   const haceAnios = todas.filter(e => e.fecha.slice(5) === md && e.fecha.slice(0, 4) < hoy.slice(0, 4));
   const hoyYa = todas.filter(e => e.fecha === hoy);
+  const animoHoy = regDia(hoy).animo, fh = fechaDe(hoy);
   poner('Diario', `
-    <button class="prim grande" id="nueva">Escribir · ${esc(tituloFecha(hoy))}</button>
+    <section class="hoysec"><p class="hd">${DIAS[fh.getDay()]}</p><p class="hf">${tituloFecha(hoy)}</p>
+      <button class="prim grande" id="nueva">${IC.lapiz}<span>${hoyYa.some(e => e.texto) ? 'Escribir otra entrada' : 'Escribir'}</span></button>
+      ${medidaActiva(MED.animo) ? `<div class="ani"><div class="cab"><span>Ánimo de hoy</span><a href="#/dia/${hoy}">Registrar más</a></div><div class="pasos" id="ani">${CIELO.map((c, n) => `<button type="button" data-v="${n}" aria-label="Ánimo ${n}: ${esc(definicion('animo', n))}" aria-pressed="${String(animoHoy) === String(n)}" style="--c:${c};--t:${n < 4 ? '#fff' : '#171b3a'}">${n}</button>`).join('')}</div><p class="def" id="anid">${hay(animoHoy) ? esc(definicion('animo', animoHoy)) : ''}</p></div>` : ''}</section>
+    ${dias.size ? `<a class="mos" href="#/calendario" aria-label="${dias.size} días escritos. Abrir el calendario"><p class="cuenta"><b>${nNum(dias.size)}</b> ${dias.size === 1 ? 'día escrito' : 'días escritos'}<span class="mute">${diasEscritos(hoy.slice(0, 7)).size} este mes</span></p>${mosaico(hoy)}<p class="mute peq mpie">Desde el ${tituloFecha([...dias].sort()[0]).slice(2)}. Cuanto más intenso, más escribiste.</p></a>` : ''}
     <div class="plantillas">
-      <button data-tipo="test"><b>Test de interacciones</b><span class="mute peq">Una interacción del día</span></button>
-      <button data-tipo="experimento"><b>Experimento</b><span class="mute peq">Predicción antes, hechos después</span></button>
+      ${cuests().filter(c => c.activo).map(c => `<button data-c="${esc(c.id)}">${IC.test}<b>${esc(c.nombre || 'Sin nombre')}</b>${c.desc ? `<span class="mute peq">${esc(c.desc)}</span>` : ''}</button>`).join('')}
+      <button data-tipo="experimento">${IC.ojo}<b>Experimento</b><span class="mute peq">Predicción antes, hechos después</span></button>
     </div>
     ${hoyYa.length ? `<h2>Hoy</h2>${hoyYa.map(e => filaEntrada(e)).join('')}` : ''}
     ${abiertos.length ? `<h2>Experimentos abiertos</h2>${abiertos.map(e => filaEntrada(e)).join('')}` : ''}
@@ -486,8 +547,410 @@ function vInicio() {
     <h2>Últimas</h2>
     ${todas.filter(e => e.fecha !== hoy).slice(0, 5).map(e => filaEntrada(e)).join('') || '<p class="vacio">Aún no hay entradas.</p>'}
   `, { tab: 'inicio' });
+  $('#ani') && ($('#ani').onclick = async ev => {
+    const b = ev.target.closest('[data-v]'); if (!b) return; const v = regDia(hoy).animo === b.dataset.v ? '' : b.dataset.v;
+    await guardarDia(hoy, { animo: v }); $$('#ani button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); $('#anid').textContent = hay(v) ? definicion('animo', v) : '';
+  });
   $('#nueva').onclick = () => location.hash = '#/escribir?tipo=normal';
+  $$('[data-c]').forEach(b => b.onclick = () => location.hash = '#/escribir?tipo=test&c=' + encodeURIComponent(b.dataset.c));
   $$('[data-tipo]').forEach(b => b.onclick = () => location.hash = '#/escribir?tipo=' + b.dataset.tipo);
+}
+
+/* ---------- filas propias: tema, fragmento, lista, idea, cuestionario ----------
+   Van en la tabla Entradas con su "tipo". El texto de una entrada nunca se toca al marcar:
+   un fragmento es otra fila que apunta a la entrada (posición) y guarda una copia exacta. */
+const deTipo = t => [...S.entradas.values()].filter(e => e.tipo === t && !e.borrado);
+const nuevaFila = (tipo, fecha, datos, texto = '') => ({ ...filaVacia(tipo + '-' + rid(), tipo, fecha), datos, texto });
+async function guardarFila(o, cambios = {}) {
+  const n = { ...structuredClone(o), ...cambios, editado: new Date().toISOString() };
+  if (o.sync && n.texto !== o.texto) n._textoNuevo = true;
+  S.entradas.set(n.id, n); await encolar('entradas', n); return n;
+}
+/** Botón que pide un segundo toque antes de hacer algo que quita cosas */
+function seguro(b, fn) {
+  const t = b.textContent;
+  b.addEventListener('click', () => {
+    if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = '¿Seguro? Toca otra vez'; setTimeout(() => { if (b.isConnected) { delete b.dataset.seguro; b.textContent = t; } }, 4000); return; }
+    fn();
+  });
+}
+const copiarTexto = async t => { try { await navigator.clipboard.writeText(t); aviso('Copiado'); } catch { aviso('No se pudo copiar'); } };
+const porNombre = (a, b) => String(a.datos.nombre).localeCompare(String(b.datos.nombre), 'es');
+
+/* ---- temas y fragmentos ---- */
+const TONOS = [165, 35, 260, 340, 205, 90, 15, 300, 185, 55];
+const temas = () => deTipo('tema').sort(porNombre);
+async function crearTema(nombre) {
+  nombre = nombre.trim(); const ya = temas().find(t => norm(t.datos.nombre) === norm(nombre)); if (ya) return ya;
+  const n = deTipo('tema').length;
+  return guardarFila(nuevaFila('tema', diaDiario(), { nombre, h: TONOS[n % TONOS.length], palabras: '' }));
+}
+/** Dónde está ahora el fragmento en su entrada. Si la entrada cambió, lo busca; si ya no está, null */
+function ubicar(f) {
+  const e = S.entradas.get(f.datos.entrada), t = e && !e.borrado ? String(e.texto || '') : null;
+  if (t === null || !f.texto) return null;
+  const { ini, fin } = f.datos;
+  if (t.slice(ini, fin) === f.texto) return { ini, fin };
+  let mejor = -1;
+  for (let i = t.indexOf(f.texto); i >= 0; i = t.indexOf(f.texto, i + 1)) if (mejor < 0 || Math.abs(i - ini) < Math.abs(mejor - ini)) mejor = i;
+  return mejor < 0 ? null : { ini: mejor, fin: mejor + f.texto.length };
+}
+const entradaDe = f => { const e = S.entradas.get(f.datos.entrada); return e && !e.borrado ? e : null; };
+const fragmentosDe = id => deTipo('fragmento').filter(f => f.datos.entrada === id);
+const fragmentosTema = id => deTipo('fragmento').filter(f => (f.datos.temas || []).includes(id) && entradaDe(f))
+  .sort((a, b) => entradaDe(b).fecha.localeCompare(entradaDe(a).fecha) || entradaDe(b).creado.localeCompare(entradaDe(a).creado) || a.datos.ini - b.datos.ini);
+/** Quita espacios y saltos de los extremos de la marca (no del texto) */
+function recortar(t, ini, fin) { while (ini < fin && /\s/.test(t[ini])) ini++; while (fin > ini && /\s/.test(t[fin - 1])) fin--; return { ini, fin }; }
+async function crearFragmento(e, ini, fin, ts) {
+  const t = String(e.texto || ''); ({ ini, fin } = recortar(t, ini, fin)); if (fin <= ini) return null;
+  const ya = fragmentosDe(e.id).find(f => { const u = ubicar(f); return u && u.ini === ini && u.fin === fin; });
+  if (ya) return guardarFila(ya, { datos: { ...ya.datos, temas: [...new Set([...ya.datos.temas, ...ts])] } });
+  return guardarFila(nuevaFila('fragmento', e.fecha, { entrada: e.id, ini, fin, temas: [...ts] }, t.slice(ini, fin)));
+}
+const ponerTemas = (f, ts) => guardarFila(f, ts.length ? { datos: { ...f.datos, temas: [...ts] } } : { borrado: true });
+
+/* Panel para elegir temas. Devuelve la lista de temas, [] si se quita la marca, o null si se cancela */
+let cerrarPanelSel = null;
+function cerrarPanel() { cerrarPanelSel?.(null); }
+function elegirTemas(actuales = [], existente = false) {
+  cerrarPanel();
+  return new Promise(ok => {
+    const sel = new Set(actuales), foco = document.activeElement, d = document.createElement('div');
+    d.className = 'panelsel'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Elegir tema');
+    d.innerHTML = `<div class="caja"><b>¿A qué tema va?</b><div class="chips" data-ts></div>
+      <div class="fila nuevo"><input type="text" placeholder="Tema nuevo" aria-label="Tema nuevo" autocomplete="off" enterkeyhint="done"><button type="button" data-crear>Crear</button></div>
+      <div class="fila"><button type="button" data-no>Cancelar</button>${existente ? '<button type="button" class="peligro" data-quitar>Quitar marca</button>' : ''}<button type="button" class="prim" data-si>Listo</button></div></div>`;
+    document.body.appendChild(d);
+    const inp = $('input', d);
+    const pintar = () => { $('[data-ts]', d).innerHTML = temas().map(t => `<button type="button" class="chip tm" style="--h:${+t.datos.h || 0}" aria-pressed="${sel.has(t.id)}" data-t="${esc(t.id)}">${esc(t.datos.nombre)}</button>`).join('') || '<span class="mute peq">Aún no hay temas: crea el primero.</span>'; };
+    const crear = async () => { if (!inp.value.trim()) return; const v = inp.value; inp.value = ''; sel.add((await crearTema(v)).id); pintar(); };
+    const fin = v => { cerrarPanelSel = null; d.remove(); if (foco?.isConnected && foco.matches('textarea')) foco.focus({ preventScroll: true }); ok(v); };
+    cerrarPanelSel = fin;
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); crear(); } });
+    d.addEventListener('keydown', ev => { if (ev.key === 'Escape') fin(null); });
+    d.addEventListener('click', async ev => {
+      if (ev.target === d || ev.target.closest('[data-no]')) return fin(null);
+      const c = ev.target.closest('[data-t]'); if (c) { sel.has(c.dataset.t) ? sel.delete(c.dataset.t) : sel.add(c.dataset.t); pintar(); return; }
+      if (ev.target.closest('[data-crear]')) return crear();
+      if (ev.target.closest('[data-quitar]')) return fin([]);
+      if (ev.target.closest('[data-si]')) { await crear(); if (!sel.size) { aviso('Elige o crea un tema'); return; } fin([...sel]); }
+    });
+    pintar();
+  });
+}
+
+/* Pinta un texto con sus marcas. Solo usa nodos de texto: lo que se ve es exactamente lo guardado */
+function pintarMarcado(el, t, ms) {
+  const cortes = [...new Set([0, t.length, ...ms.flatMap(m => [m.ini, m.fin])])].sort((a, b) => a - b), fr = document.createDocumentFragment();
+  for (let i = 0; i < cortes.length - 1; i++) {
+    const a = cortes[i], b = cortes[i + 1], s = t.slice(a, b), den = ms.filter(m => m.ini <= a && m.fin >= b);
+    if (!den.length) { fr.append(s); continue; }
+    const m = document.createElement('mark'), menor = den.reduce((x, y) => y.fin - y.ini < x.fin - x.ini ? y : x);
+    m.textContent = s; m.style.setProperty('--h', S.entradas.get(menor.temas?.[0])?.datos?.h ?? 165); if (menor.id) m.dataset.f = menor.id; fr.append(m);
+  }
+  el.replaceChildren(fr);
+}
+
+/* ---- marcar mientras se escribe ---- */
+// El cuadro de texto convierte \r\n en \n: se pasa de una posición a otra sin tocar el texto
+const aCuadro = (t, p) => p - (t.slice(0, p).match(/\r\n/g) || []).length;
+function aOriginal(t, p) { let i = 0; for (let n = 0; n < p && i < t.length; n++) i += t[i] === '\r' && t[i + 1] === '\n' ? 2 : 1; return i; }
+const marcasDe = e => fragmentosDe(e.id).map(f => { const u = ubicar(f); return u && { id: f.id, ini: aCuadro(e.texto, u.ini), fin: aCuadro(e.texto, u.fin), temas: [...f.datos.temas] }; }).filter(Boolean);
+function montarMarcas(txt, iniciales, alCambiar) {
+  let ms = structuredClone(iniciales), antes = txt.value, desde = null;
+  const capa = $('#capa'), boton = $('#btnMarca'); boton.hidden = false;
+  const pintar = () => {
+    const t = txt.value, v = ms.filter(m => !m.muerta);
+    if (desde !== null && txt.selectionEnd > desde) v.push({ ini: desde, fin: txt.selectionEnd, temas: [] });
+    if (v.length) { pintarMarcado(capa, t, v); capa.hidden = false; } else { capa.replaceChildren(); capa.hidden = true; }
+    boton.classList.toggle('act', desde !== null);
+    boton.setAttribute('aria-pressed', desde !== null);
+  };
+  // Al cambiar el texto, las marcas se mueven con él
+  const mover = () => {
+    const b = txt.value, a = antes; if (a === b) return; antes = b;
+    const tope = Math.min(a.length, b.length); let p = 0, s = 0;
+    // Con letras repetidas, el cursor dice dónde se ha escrito de verdad
+    const cur = Math.max(0, Math.min(tope, b.length >= a.length ? txt.selectionEnd - (b.length - a.length) : txt.selectionEnd));
+    while (p < cur && a[p] === b[p]) p++;
+    while (s < tope - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
+    const fa = a.length - s, fb = b.length - s, d = b.length - a.length;
+    for (const m of ms) {
+      if (m.muerta) { const i = b.indexOf(m.muerta); if (i >= 0) { m.ini = i; m.fin = i + m.muerta.length; delete m.muerta; } continue; }
+      const cita = a.slice(m.ini, m.fin);
+      if (m.fin <= p) continue;
+      if (m.ini >= fa) { m.ini += d; m.fin += d; continue; }
+      const fin = m.fin >= fa ? m.fin + d : p, ini = m.ini <= p ? m.ini : fb;
+      if (fin <= ini) m.muerta = cita; else { m.ini = ini; m.fin = fin; }
+    }
+    if (desde !== null && desde > p) desde = desde >= fa ? desde + d : p;
+  };
+  txt.addEventListener('input', () => { mover(); pintar(); });
+  txt.addEventListener('keyup', () => desde !== null && pintar()); txt.addEventListener('click', () => desde !== null && pintar());
+  boton.onpointerdown = boton.onmousedown = ev => ev.preventDefault(); // no cierra el teclado ni pierde la selección
+  boton.onclick = async () => {
+    const a = txt.selectionStart, b = txt.selectionEnd;
+    let r = null;
+    if (a !== b) r = { ini: a, fin: b };
+    else if (desde !== null) r = { ini: Math.min(desde, a), fin: Math.max(desde, a) };
+    else {
+      const m = ms.find(x => !x.muerta && a > x.ini && a < x.fin);
+      if (m) { const ts = await elegirTemas(m.temas, true); if (ts) { if (ts.length) m.temas = ts; else ms = ms.filter(x => x !== m); pintar(); alCambiar(); } return; }
+      desde = a; pintar(); aviso('La marca empieza aquí. Toca otra vez el marcador donde termine'); return;
+    }
+    r = recortar(txt.value, r.ini, r.fin);
+    if (r.fin <= r.ini) { desde = null; pintar(); aviso('Marca cancelada'); return; }
+    const ts = await elegirTemas();
+    if (!txt.isConnected) return;
+    desde = null;
+    if (ts?.length) { const ya = ms.find(m => !m.muerta && m.ini === r.ini && m.fin === r.fin); if (ya) ya.temas = [...new Set([...ya.temas, ...ts])]; else ms.push({ ...r, temas: ts }); alCambiar(); aviso('Marcado'); }
+    pintar();
+  };
+  pintar();
+  return { lista: () => structuredClone(ms) };
+}
+async function guardarMarcas(e, ms) {
+  const previas = new Map(fragmentosDe(e.id).map(f => [f.id, f])), t = String(e.texto || ''), cr = t.includes('\r\n');
+  for (const m of ms) {
+    if (m.muerta) continue;
+    const ini = cr ? aOriginal(t, m.ini) : m.ini, fin = cr ? aOriginal(t, m.fin) : m.fin, r = recortar(t, ini, fin), f = previas.get(m.id);
+    previas.delete(m.id);
+    if (r.fin <= r.ini) { if (f) await guardarFila(f, { borrado: true }); continue; }
+    if (!f) { await crearFragmento(e, r.ini, r.fin, m.temas); continue; }
+    const texto = t.slice(r.ini, r.fin);
+    if (f.texto !== texto || f.fecha !== e.fecha || f.datos.ini !== r.ini || f.datos.fin !== r.fin || String(f.datos.temas) !== String(m.temas)) await guardarFila(f, { texto, fecha: e.fecha, datos: { ...f.datos, ...r, temas: m.temas } });
+  }
+  // Marcas quitadas, o cuyo texto ha borrado el usuario. Las que ya estaban sin localizar se quedan
+  for (const f of previas.values()) if (ms.some(m => m.id === f.id) || ubicar(f)) await guardarFila(f, { borrado: true });
+}
+
+/* ---- marcar al releer ---- */
+function montarLectura(e, irA) {
+  const el = $('#pTexto'), t = String(e.texto), caja = el.parentElement;
+  let modo = false, sel = null, elegidos = new Set(), barra = null;
+  const actuales = () => fragmentosDe(e.id).map(f => ({ ...ubicar(f), id: f.id, temas: f.datos.temas })).filter(m => m.fin);
+  const pintar = () => pintarMarcado(el, t, actuales());
+  const parrafos = [...t.matchAll(/[^\r\n]+/g)].map(m => ({ ini: m.index, fin: m.index + m[0].length })).filter(p => t.slice(p.ini, p.fin).trim());
+  const pintarModo = () => {
+    const fr = document.createDocumentFragment(); let u = 0;
+    parrafos.forEach((p, i) => { fr.append(t.slice(u, p.ini)); const s = document.createElement('span'); s.className = 'par' + (elegidos.has(i) ? ' si' : ''); s.dataset.i = i; s.textContent = t.slice(p.ini, p.fin); fr.append(s); u = p.fin; });
+    fr.append(t.slice(u)); el.replaceChildren(fr); pintarBarra();
+  };
+  const pintarBarra = () => {
+    $('span', barra).textContent = sel ? 'Trozo seleccionado' : elegidos.size ? elegidos.size + (elegidos.size === 1 ? ' párrafo' : ' párrafos') : 'Toca párrafos, o mantén pulsado para elegir un trozo';
+    $('.prim', barra).disabled = !sel && !elegidos.size;
+  };
+  const salir = () => { modo = false; sel = null; elegidos.clear(); barra?.remove(); barra = null; delete caja.dataset.marcando; $('#marcar').hidden = false; document.removeEventListener('selectionchange', mirar); getSelection()?.removeAllRanges(); pintar(); };
+  function mirar() {
+    if (!el.isConnected) { document.removeEventListener('selectionchange', mirar); return; }
+    const s = getSelection(); let n = null;
+    if (s.rangeCount && !s.isCollapsed && el.contains(s.anchorNode) && el.contains(s.focusNode)) {
+      const r = s.getRangeAt(0), q = document.createRange(); q.selectNodeContents(el); q.setEnd(r.startContainer, r.startOffset);
+      const ini = q.toString().length; n = recortar(t, ini, ini + r.toString().length); if (n.fin <= n.ini) n = null;
+    }
+    sel = n; pintarBarra();
+  }
+  $('#marcar').onclick = () => {
+    modo = true; caja.dataset.marcando = 1; $('#marcar').hidden = true;
+    barra = document.createElement('div'); barra.className = 'barramarca'; barra.innerHTML = '<span></span><button type="button">Cancelar</button><button type="button" class="prim">Elegir tema</button>';
+    vista().appendChild(barra);
+    const [no, si] = $$('button', barra); si.onpointerdown = si.onmousedown = ev => ev.preventDefault(); no.onclick = salir;
+    si.onclick = async () => {
+      const rs = [];
+      if (sel) rs.push(sel);
+      else for (const i of [...elegidos].sort((a, b) => a - b)) { const u = rs[rs.length - 1]; if (u && u.i === i - 1) { u.fin = parrafos[i].fin; u.i = i; } else rs.push({ ...parrafos[i], i }); }
+      const ts = await elegirTemas(); if (!ts?.length || !el.isConnected) return;
+      for (const r of rs) await crearFragmento(e, r.ini, r.fin, ts);
+      salir(); aviso(rs.length === 1 ? 'Marcado' : rs.length + ' fragmentos marcados');
+    };
+    document.addEventListener('selectionchange', mirar); pintarModo();
+  };
+  el.onclick = async ev => {
+    if (modo) { const p = ev.target.closest('.par'); if (!p || sel) return; const i = +p.dataset.i; elegidos.has(i) ? elegidos.delete(i) : elegidos.add(i); p.classList.toggle('si', elegidos.has(i)); pintarBarra(); return; }
+    const m = ev.target.closest('mark[data-f]'); if (!m || !getSelection().isCollapsed) return;
+    const f = S.entradas.get(m.dataset.f), ts = await elegirTemas(f.datos.temas, true);
+    if (ts) { await ponerTemas(f, ts); if (el.isConnected) pintar(); }
+  };
+  pintar();
+  if (irA) requestAnimationFrame(() => { const m = $(`mark[data-f="${CSS.escape(irA)}"]`, el); m?.scrollIntoView({ block: 'center' }); });
+}
+
+/* ---- sección Temas ---- */
+function vTemas() {
+  poner('Temas', `<form class="fila corta" id="nt"><input id="ntn" placeholder="Tema nuevo" aria-label="Tema nuevo" autocomplete="off"><button class="prim">Crear</button></form>
+    <div class="rejilla" style="margin-top:16px">${temas().map(t => { const fs = fragmentosTema(t.id); return `<a class="tesela tema" style="--h:${+t.datos.h || 0}" href="#/tema/${esc(t.id)}"><b>${esc(t.datos.nombre)}</b><span>${fs.length} ${fs.length === 1 ? 'fragmento' : 'fragmentos'}</span></a>`; }).join('') || '<p class="vacio">Aún no hay temas. Crea uno aquí, o marca un trozo con el marcador al escribir o al releer.</p>'}</div>`, { tab: 'temas' });
+  $('#nt').onsubmit = async ev => { ev.preventDefault(); const v = $('#ntn').value; if (!v.trim()) return; location.hash = '#/tema/' + (await crearTema(v)).id; };
+}
+function vTema(id) {
+  const t = S.entradas.get(id);
+  if (!t || t.borrado) { poner('Tema', '<p class="vacio">No encuentro este tema.</p>', { atras: true, tab: 'temas' }); return; }
+  let viejo = sessionStorage.getItem('tema_orden') === 'viejo';
+  poner(t.datos.nombre, `<div class="fila"><button id="buscarA">Buscar en lo antiguo</button><button id="copiarT">Copiar todo</button></div>
+    <div class="fila" style="margin:10px 0"><span class="mute peq" id="nf"></span><button class="chip" id="ord" style="flex:none"></button></div>
+    <div id="fs"></div>
+    <details class="card"><summary>Editar tema</summary><label for="ten">Nombre</label><input id="ten" value="${esc(t.datos.nombre)}">
+      <div class="fila" style="margin-top:10px"><button id="teg">Guardar nombre</button><button id="teb" class="peligro">Borrar tema</button></div><p class="mute peq">Al borrar un tema se quitan sus marcas. Tus entradas no cambian.</p></details>`, { atras: true, tab: 'temas' });
+  const lista = () => { const l = fragmentosTema(id); return viejo ? l.reverse() : l; };
+  const pintar = () => {
+    const l = lista(); $('#nf').textContent = l.length + (l.length === 1 ? ' fragmento' : ' fragmentos'); $('#ord').textContent = viejo ? 'Más antiguos primero' : 'Más recientes primero';
+    $('#fs').innerHTML = l.map(f => { const otros = f.datos.temas.filter(x => x !== id).map(x => S.entradas.get(x)).filter(x => x && !x.borrado);
+      return `<div class="card frag" style="--h:${+t.datos.h || 0}" data-f="${esc(f.id)}"><div class="t"><a href="#/entrada/${esc(f.datos.entrada)}?f=${esc(f.id)}"><b>${esc(tituloFecha(entradaDe(f).fecha))}</b></a><button type="button" class="chip" data-ed aria-label="Cambiar los temas de este fragmento">${IC.marca}</button></div><p class="texto"></p>
+        ${otros.length ? `<div class="chips">${otros.map(o => `<a class="chip tm" style="--h:${+o.datos.h || 0}" href="#/tema/${esc(o.id)}">${esc(o.datos.nombre)}</a>`).join('')}</div>` : ''}${ubicar(f) ? '' : '<p class="mute peq">Este trozo ya no está igual en la entrada; se muestra como lo marcaste.</p>'}</div>`; }).join('') || '<p class="vacio">Sin fragmentos todavía.</p>';
+    $$('[data-f]', $('#fs')).forEach((c, i) => { $('.texto', c).textContent = l[i].texto; });
+  };
+  pintar();
+  $('#ord').onclick = () => { viejo = !viejo; sessionStorage.setItem('tema_orden', viejo ? 'viejo' : ''); pintar(); };
+  $('#fs').onclick = async ev => { if (!ev.target.closest('[data-ed]')) return; const f = S.entradas.get(ev.target.closest('[data-f]').dataset.f), ts = await elegirTemas(f.datos.temas, true); if (ts) { await ponerTemas(f, ts); if ($('#fs')) pintar(); } };
+  $('#buscarA').onclick = () => location.hash = '#/tema/' + id + '/buscar';
+  $('#copiarT').onclick = () => copiarTexto([t.datos.nombre, ...lista().map(f => tituloFecha(entradaDe(f).fecha) + '\n' + f.texto)].join('\n\n'));
+  $('#teg').onclick = async () => { const v = $('#ten').value.trim(); if (!v) return; const x = S.entradas.get(id); await guardarFila(x, { datos: { ...x.datos, nombre: v } }); aviso('Guardado'); vTema(id); };
+  seguro($('#teb'), async () => {
+    for (const f of deTipo('fragmento').filter(f => f.datos.temas.includes(id))) await ponerTemas(f, f.datos.temas.filter(x => x !== id));
+    await guardarFila(S.entradas.get(id), { borrado: true }); aviso('Tema borrado'); location.replace('#/temas');
+  });
+}
+/** Busca párrafos por palabras. Las comas separan alternativas: vale con que aparezca una */
+function vTemaBuscar(id) {
+  const t = S.entradas.get(id); if (!t || t.borrado) { location.replace('#/temas'); return; }
+  let limite = 40, res = [];
+  poner(t.datos.nombre, `<label for="bp" style="margin-top:0">Palabras, separadas por comas</label><input type="search" id="bp" value="${esc(t.datos.palabras || '')}" autocomplete="off" autocapitalize="off">
+    <p class="mute peq" id="bn">Salen los párrafos en los que aparece alguna. Tú decides cuáles van al tema.</p><div id="br"></div>`, { atras: true, tab: 'temas' });
+  const claves = () => norm($('#bp').value).split(',').map(x => x.trim()).filter(x => x.length > 1);
+  const buscar = () => {
+    const cs = claves(); res = [];
+    if (cs.length) for (const e of ordenadas()) for (const m of String(e.texto || '').matchAll(/[^\r\n]+/g)) { const h = norm(m[0]); if (cs.some(c => h.includes(c))) res.push({ e, ...recortar(e.texto, m.index, m.index + m[0].length) }); }
+    pintar();
+  };
+  const suyo = r => fragmentosDe(r.e.id).find(f => { if (!f.datos.temas.includes(id)) return false; const u = ubicar(f); return u && u.ini < r.fin && u.fin > r.ini; });
+  const resaltar = (el, s, cs) => {
+    const h = norm(s); if (h.length !== s.length) { el.textContent = s; return; }
+    const ms = []; for (const c of cs) for (let i = h.indexOf(c); i >= 0; i = h.indexOf(c, i + c.length)) ms.push({ ini: i, fin: i + c.length, temas: [id] });
+    pintarMarcado(el, s, ms);
+  };
+  const pintar = () => {
+    const cs = claves();
+    $('#bn').textContent = cs.length ? res.length + (res.length === 1 ? ' párrafo' : ' párrafos') : 'Salen los párrafos en los que aparece alguna. Tú decides cuáles van al tema.';
+    $('#br').innerHTML = res.slice(0, limite).map((r, i) => { const s = suyo(r); return `<div class="card frag" style="--h:${+t.datos.h || 0}"><div class="t"><a href="#/entrada/${esc(r.e.id)}"><b>${esc(tituloFecha(r.e.fecha))}</b></a><button type="button" class="chip" data-r="${i}" aria-pressed="${!!s}">${s ? '✓ En el tema' : '＋ Añadir'}</button></div><p class="texto"></p></div>`; }).join('') + (res.length > limite ? '<button id="mas" style="width:100%">Ver más</button>' : '');
+    $$('.texto', $('#br')).forEach((p, i) => resaltar(p, res[i].e.texto.slice(res[i].ini, res[i].fin), cs));
+    $('#mas') && ($('#mas').onclick = () => { limite += 40; pintar(); });
+  };
+  const recordar = () => { const x = S.entradas.get(id); if (x && !x.borrado && x.datos.palabras !== $('#bp').value) guardarFila(x, { datos: { ...x.datos, palabras: $('#bp').value } }); };
+  let tt; $('#bp').addEventListener('input', () => { clearTimeout(tt); tt = setTimeout(() => { limite = 40; if ($('#bp')) buscar(); }, 250); });
+  $('#bp').addEventListener('change', recordar);
+  $('#br').addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-r]'); if (!b) return; const r = res[+b.dataset.r], s = suyo(r);
+    if (s) await ponerTemas(s, s.datos.temas.filter(x => x !== id)); else await crearFragmento(r.e, r.ini, r.fin, [id]);
+    const si = !!suyo(r); b.setAttribute('aria-pressed', si); b.textContent = si ? '✓ En el tema' : '＋ Añadir';
+  });
+  if ($('#bp').value) buscar(); else $('#bp').focus();
+}
+
+/* ---- Listas: ideas propias que cambian con el tiempo ----
+   Cada idea guarda desde cuándo está, sus versiones anteriores y, si ya no vale, hasta cuándo valió. */
+const listas = () => deTipo('lista').sort(porNombre);
+const ideasDe = id => deTipo('idea').filter(i => i.datos.lista === id).sort((a, b) => (b.datos.orden || 0) - (a.datos.orden || 0));
+/** Texto que tenía la idea al final de un día, o null si no estaba en la lista */
+function ideaEn(i, f) {
+  const d = i.datos; if (d.desde > f || (d.fin && d.fin <= f)) return null;
+  if (d.v <= f) return i.texto;
+  return [...(d.antes || [])].reverse().find(a => a.desde <= f)?.texto ?? null;
+}
+const corta = f => tituloFecha(f).slice(2);
+function vListas() {
+  poner('Listas', `<form class="fila corta" id="nl"><input id="nln" placeholder="Lista nueva" aria-label="Lista nueva" autocomplete="off"><button class="prim">Crear</button></form>
+    <div style="margin-top:12px">${listas().map(l => { const is = ideasDe(l.id), v = is.filter(i => !i.datos.fin), u = is.map(i => [i.datos.v, i.datos.fin || ''].sort().pop()).sort().pop(); return `<a class="card ent" href="#/lista/${esc(l.id)}"><div class="t"><b>${esc(l.datos.nombre)}</b><span class="mute peq">${v.length}</span></div>${l.datos.desc ? `<p>${esc(l.datos.desc)}</p>` : ''}${u ? `<p>Último cambio: ${corta(u)}</p>` : ''}</a>`; }).join('') || '<p class="vacio">Aún no hay listas. Crea la primera con el nombre que quieras.</p>'}</div>`, { tab: 'listas' });
+  $('#nl').onsubmit = async ev => { ev.preventDefault(); const v = $('#nln').value.trim(); if (!v) return; const l = await guardarFila(nuevaFila('lista', diaDiario(), { nombre: v, desc: '' })); location.hash = '#/lista/' + l.id; };
+}
+function vLista(id) {
+  const l = S.entradas.get(id);
+  if (!l || l.borrado) { poner('Lista', '<p class="vacio">No encuentro esta lista.</p>', { atras: true, tab: 'listas' }); return; }
+  const hoy = diaDiario(), claveB = 'borrador:lista:' + id; let abierta = null, modo = '', dia = '';
+  poner(l.datos.nombre, `${l.datos.desc ? '<p class="mute" id="ld" style="margin-top:0;white-space:pre-wrap"></p>' : ''}
+    <form class="card" id="ni"><textarea id="nit" rows="2" placeholder="Escribe algo nuevo" aria-label="Escribe algo nuevo"></textarea>
+      <div class="fila" style="margin-top:8px"><input type="date" id="nif" value="${hoy}" max="${hoy}" aria-label="Desde cuándo"><button class="prim">Añadir</button></div></form>
+    <div id="is"></div>
+    <div class="card"><label for="ldia" style="margin-top:0">Ver cómo era esta lista el día</label><div class="fila"><input type="date" id="ldia" max="${hoy}"><button type="button" id="lhoy" hidden style="flex:none">Volver a hoy</button></div></div>
+    <div class="fila"><button id="lcop">Copiar lista</button></div>
+    <details class="card" style="margin-top:12px"><summary>Editar lista</summary><label for="len">Nombre</label><input id="len" value="${esc(l.datos.nombre)}"><label for="led">Para qué es (opcional)</label><textarea id="led" rows="2">${esc(l.datos.desc)}</textarea>
+      <div class="fila" style="margin-top:10px"><button id="leg">Guardar</button><button id="leb" class="peligro">Borrar lista</button></div></details>`, { atras: true, tab: 'listas' });
+  if ($('#ld')) $('#ld').textContent = l.datos.desc;
+  $('#nit').value = localStorage.getItem(claveB) || '';
+  $('#nit').addEventListener('input', () => localStorage.setItem(claveB, $('#nit').value));
+  const tarjeta = i => {
+    const d = i.datos, ab = abierta === i.id, n = (d.antes || []).length;
+    return `<div class="card idea${d.fin ? ' fin' : ''}" data-i="${esc(i.id)}">${ab && modo ? `<textarea data-ed rows="3" aria-label="Texto"></textarea><div class="fila" style="margin-top:8px"><button type="button" data-a="no">Cancelar</button><button type="button" class="prim" data-a="guardar">Guardar</button></div>`
+      : `<button type="button" class="abrir" aria-expanded="${ab}"><span class="texto"></span><small class="mute">${d.fin ? corta(d.desde) + ' – ' + corta(d.fin) : 'Desde el ' + corta(d.desde)}${n ? ` · ha cambiado ${n === 1 ? 'una vez' : n + ' veces'}` : ''}</small></button>
+        ${ab ? `${n ? `<div class="antes">${d.antes.map(a => `<div><small class="mute">${corta(a.desde)} – ${corta(a.hasta)}</small><p class="texto"></p></div>`).reverse().join('')}</div>` : ''}
+        <div class="fila accs">${d.fin ? '<button type="button" data-a="vuelve">Vuelve a ser así</button>' : '<button type="button" data-a="cambio">Ha cambiado</button><button type="button" data-a="fin">Ya no es así</button><button type="button" data-a="sube">Subir</button><button type="button" data-a="baja">Bajar</button>'}<button type="button" data-a="corregir">Corregir</button><button type="button" class="peligro" data-a="borrar">Borrar</button></div>` : ''}`}</div>`;
+  };
+  const poneTextos = () => $$('[data-i]', $('#is')).forEach(c => {
+    const i = S.entradas.get(c.dataset.i); if ($('[data-ed]', c)) { $('[data-ed]', c).value = i.texto; return; }
+    $('.abrir .texto', c).textContent = i.texto; [...(i.datos.antes || [])].reverse().forEach((a, n) => { const p = $$('.antes .texto', c)[n]; if (p) p.textContent = a.texto; });
+  });
+  const pintar = () => {
+    $('#ni').hidden = !!dia; $('#lhoy').hidden = !dia;
+    const is = ideasDe(id);
+    if (dia) {
+      const l = is.map(i => ideaEn(i, dia)).filter(x => x !== null);
+      $('#is').innerHTML = `<h2>${esc(tituloFecha(dia))}</h2>` + (l.map(() => '<div class="card"><p class="texto"></p></div>').join('') || '<p class="vacio">Ese día no había nada en esta lista.</p>');
+      $$('.texto', $('#is')).forEach((p, n) => { p.textContent = l[n]; }); return;
+    }
+    const v = is.filter(i => !i.datos.fin), f = is.filter(i => i.datos.fin).sort((a, b) => b.datos.fin.localeCompare(a.datos.fin)), abf = $('#is details')?.open;
+    $('#is').innerHTML = v.map(tarjeta).join('') + (f.length ? `<details class="yano"${abf || f.some(i => i.id === abierta) ? ' open' : ''}><summary>Ya no es así (${f.length})</summary>${f.map(tarjeta).join('')}</details>` : '');
+    poneTextos();
+  };
+  pintar();
+  $('#ni').onsubmit = async ev => {
+    ev.preventDefault(); const t = $('#nit').value; if (!t.trim()) return; const f = $('#nif').value || hoy;
+    $('#nit').value = ''; $('#nif').value = hoy; // antes de guardar, para no borrar lo que se escriba mientras tanto
+    await guardarFila(nuevaFila('idea', f, { lista: id, desde: f, v: f, antes: [], fin: '', orden: Date.now() }, t));
+    if (localStorage.getItem(claveB) === t) localStorage.removeItem(claveB); if ($('#nit')) pintar();
+  };
+  $('#is').addEventListener('click', async ev => {
+    const c = ev.target.closest('[data-i]'); if (!c) return; const i = S.entradas.get(c.dataset.i), d = i.datos;
+    if (ev.target.closest('.abrir')) { abierta = abierta === i.id ? null : i.id; modo = ''; pintar(); return; }
+    const b = ev.target.closest('[data-a]'), a = b?.dataset.a; if (!a) return;
+    if (a === 'cambio' || a === 'corregir') { modo = a; pintar(); $('[data-ed]', $('#is')).focus(); return; }
+    if (a === 'guardar') {
+      const t = $('[data-ed]', c).value; if (!t.trim()) { aviso('Está vacío'); return; }
+      if (t !== i.texto) await guardarFila(i, modo === 'cambio' ? { texto: t, datos: { ...d, antes: [...(d.antes || []), { texto: i.texto, desde: d.v, hasta: hoy }], v: hoy } } : { texto: t });
+      modo = '';
+    } else if (a === 'no') modo = '';
+    else if (a === 'fin') await guardarFila(i, { datos: { ...d, fin: hoy } });
+    else if (a === 'vuelve') await guardarFila(i, { datos: { ...d, fin: '', antes: d.fin < hoy ? [...(d.antes || []), { texto: i.texto, desde: d.v, hasta: d.fin }] : d.antes, v: d.fin < hoy ? hoy : d.v } });
+    else if (a === 'sube' || a === 'baja') { const v = ideasDe(id).filter(x => !x.datos.fin), n = v.indexOf(i), o = v[n + (a === 'sube' ? -1 : 1)]; if (!o) return; await guardarFila(i, { datos: { ...d, orden: o.datos.orden } }); await guardarFila(o, { datos: { ...o.datos, orden: d.orden } }); }
+    else if (a === 'borrar') { if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = '¿Seguro?'; return; } await guardarFila(i, { borrado: true }); }
+    if ($('#is')) pintar();
+  });
+  $('#ldia').onchange = () => { dia = $('#ldia').value; if (dia >= hoy) dia = ''; pintar(); };
+  $('#lhoy').onclick = () => { dia = ''; $('#ldia').value = ''; pintar(); };
+  $('#lcop').onclick = () => { const is = ideasDe(id); copiarTexto([l.datos.nombre + (dia ? ' · ' + corta(dia) : ''), ...(dia ? is.map(i => ideaEn(i, dia)).filter(x => x !== null) : is.filter(i => !i.datos.fin).map(i => i.texto + ' (desde el ' + corta(i.datos.desde) + ')'))].join('\n\n')); };
+  $('#leg').onclick = async () => { const n = $('#len').value.trim(); if (!n) return; const x = S.entradas.get(id); await guardarFila(x, { datos: { ...x.datos, nombre: n, desc: $('#led').value } }); aviso('Guardado'); vLista(id); };
+  seguro($('#leb'), async () => { for (const i of ideasDe(id)) await guardarFila(i, { borrado: true }); await guardarFila(S.entradas.get(id), { borrado: true }); aviso('Lista borrada'); location.replace('#/listas'); });
+}
+
+/* ---- Cuestionarios ----
+   Las preguntas están en Items. Las del test original no llevan prefijo; las demás, "q:<cuestionario>:" */
+const cuest = id => {
+  const f = S.entradas.get('cuestionario-' + id); if (f?.borrado || (!f && id !== 'test')) return null;
+  const d = f?.datos || { nombre: 'Test de interacciones', desc: 'Una interacción del día' };
+  return { id, nombre: d.nombre || '', desc: d.desc || '', activo: d.activo !== false };
+};
+const cuests = () => [cuest('test'), ...deTipo('cuestionario').filter(f => f.id !== 'cuestionario-test').sort((a, b) => a.creado.localeCompare(b.creado)).map(f => cuest(f.id.slice(13)))].filter(Boolean);
+const itemsDe = id => [...S.items.values()].filter(it => id === 'test' ? !it.id.startsWith('q:') : it.id.startsWith('q:' + id + ':')).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+const opcionesDe = it => it.type === 'yesno' ? ['Sí', 'No'] : String(it.options || '').split(String(it.options || '').includes('\n') ? '\n' : ',').map(s => s.trim()).filter(Boolean);
+async function guardarCuest(id, d, borrado = false) {
+  const f = S.entradas.get('cuestionario-' + id) || filaVacia('cuestionario-' + id, 'cuestionario', diaDiario());
+  await guardarFila(f, { datos: { ...f.datos, ...d }, borrado });
+}
+function vCuestionarios() {
+  poner('Cuestionarios', `<form class="fila corta" id="nc"><input id="ncn" placeholder="Cuestionario nuevo" aria-label="Cuestionario nuevo" autocomplete="off"><button class="prim">Crear</button></form>
+    <div style="margin-top:12px">${cuests().map(c => { const n = itemsDe(c.id).filter(i => i.active !== false).length, r = vivas().filter(e => e.tipo === 'test' && (e.datos?.c || 'test') === c.id).length;
+      return `<div class="card"><b>${esc(c.nombre || 'Sin nombre')}</b><p class="mute peq" style="margin:2px 0 8px">${n} ${n === 1 ? 'pregunta' : 'preguntas'} · ${r === 1 ? 'respondido 1 vez' : `respondido ${r} veces`}${c.activo ? '' : ' · oculto'}</p><div class="fila"><a class="boton" href="#/escribir?tipo=test&c=${encodeURIComponent(c.id)}">Responder</a><a class="boton" href="#/items/${esc(c.id)}">Editar</a></div></div>`; }).join('')}</div>`, { atras: true, tab: 'mas' });
+  $('#nc').onsubmit = async ev => { ev.preventDefault(); const v = $('#ncn').value.trim(); if (!v) return; const id = rid(); await guardarCuest(id, { nombre: v, desc: '', activo: true }); location.hash = '#/items/' + id; };
+}
+function vMas() {
+  poner('Más', `<div class="rejilla">${[['notas', 'Notas', IC.nota], ['graficas', 'Gráficas', IC.grafica], ['cuestionarios', 'Cuestionarios', IC.test], ['medidas', 'Qué registro cada día', IC.medir], ['ajustes', 'Ajustes', IC.ajustes]].map(([h, n, i]) => `<a class="tesela" href="#/${h}">${i}<b>${n}</b></a>`).join('')}</div>`, { tab: 'mas' });
 }
 
 /* ---- Editor de entradas ---- */
@@ -573,11 +1036,11 @@ function montarHoja(form, txt) {
   return alto;
 }
 
-async function vEditor(tipo, id, fechaPedida) {
+async function vEditor(tipo, id, fechaPedida, cid = 'test') {
   const existente = id ? S.entradas.get(id) : null;
   if (id && !existente) { poner('Entrada', '<p class="vacio">No encuentro esta entrada.</p>', {atras:true}); return; }
-  if (existente) tipo = existente.tipo;
-  const claveBorrador = 'borrador:' + (existente ? existente.id : 'nueva:' + tipo + (fechaPedida ? ':' + fechaPedida : ''));
+  if (existente) { tipo = existente.tipo; cid = existente.datos?.c || 'test'; }
+  const claveBorrador = 'borrador:' + (existente ? existente.id : 'nueva:' + tipo + (tipo === 'test' && cid !== 'test' ? ':' + cid : '') + (fechaPedida ? ':' + fechaPedida : ''));
   let borrador = null;
   try { borrador = JSON.parse(localStorage.getItem(claveBorrador) || 'null'); } catch {}
   if (borrador && !existente) { // un borrador sin nada escrito no se recupera
@@ -593,15 +1056,15 @@ async function vEditor(tipo, id, fechaPedida) {
   const textoOriginal = existente ? (existente.texto || '') : '';
   const resp = e.tipo === 'test' ? structuredClone(e.datos?.respuestas || {}) : {};
   const valsTest = Object.fromEntries(Object.entries(resp).filter(([, a]) => a.type === 'scale').map(([k, a]) => [k, String(a.value)]));
-  const items = [...S.items.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const itemsVisibles = items.filter(it => it.active !== false || resp[it.id]);
+  const itemsVisibles = itemsDe(cid).filter(it => it.active !== false || resp[it.id]);
   const et = campoEtiquetas(e.etiquetas);
 
   const bloqueTest = () => itemsVisibles.length ? itemsVisibles.map(it => {
     if (it.type === 'scale') return `<div class="card">${escalaHTML(it.id, it.name || 'Sin nombre', valsTest[it.id], {izq: it.left, der: it.right, anclas: it.anchors || {}, ayuda: it.hint})}</div>`;
-    if (it.type === 'choice') { const ops = String(it.options || '').split(',').map(s => s.trim()).filter(Boolean); return `<div class="card"><b>${esc(it.name)}</b><div class="chips" data-choice="${esc(it.id)}">${ops.map(o => `<button type="button" class="chip" aria-pressed="${resp[it.id]?.value === o}" data-op="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`; }
+    if (it.type === 'choice' || it.type === 'yesno') { const ops = opcionesDe(it); return `<div class="card"><b>${esc(it.name)}</b>${it.hint ? `<div class="mute peq">${esc(it.hint)}</div>` : ''}<div class="chips" data-choice="${esc(it.id)}">${ops.map(o => `<button type="button" class="chip" aria-pressed="${resp[it.id]?.value === o}" data-op="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`; }
+    if (it.type === 'number') return `<div class="card"><label for="ti-${esc(it.id)}" style="margin-top:0"><b style="color:var(--ink);font-size:16px">${esc(it.name)}</b>${it.unit ? ' (' + esc(it.unit) + ')' : ''}${it.hint ? ' · ' + esc(it.hint) : ''}</label><input id="ti-${esc(it.id)}" data-ti="${esc(it.id)}" type="number" inputmode="decimal" step="any" value="${esc(resp[it.id]?.value ?? '')}"></div>`;
     return `<div class="card"><label for="ti-${esc(it.id)}" style="margin-top:0"><b style="color:var(--ink);font-size:16px">${esc(it.name)}</b>${it.hint ? ' · ' + esc(it.hint) : ''}</label><textarea id="ti-${esc(it.id)}" data-ti="${esc(it.id)}" rows="2">${esc(resp[it.id]?.value || '')}</textarea></div>`;
-  }).join('') : '<p class="mute">No hay ítems activos. Créalos en Ajustes › Ítems del test.</p>';
+  }).join('') : `<p class="mute">Este cuestionario no tiene preguntas todavía. <a href="#/items/${esc(cid)}">Añadirlas</a></p>`;
 
   const d = e.datos || {};
   const hoja = tipo === 'normal';
@@ -610,8 +1073,8 @@ async function vEditor(tipo, id, fechaPedida) {
       <input type="file" id="fileFoto" accept="image/*" multiple hidden>
       <label>Registro del día</label><div id="registro"></div>`;
   const avisoBorrador = `${borrador && borrador.id === base.id ? '<p class="mute peq">Borrador recuperado. <button type="button" id="descartar">Descartar borrador</button></p>' : ''}`;
-  poner(existente ? 'Editar' : (hoja ? 'Nueva entrada' : TIPOS[tipo]), hoja ? `<form data-editando class="fhoja" autocomplete="off">
-    <textarea id="txt" class="hoja" aria-label="Texto"></textarea>
+  poner(existente ? 'Editar' : (hoja ? 'Nueva entrada' : nombreTipo({ tipo, datos: { c: cid } })), hoja ? `<form data-editando class="fhoja" autocomplete="off">
+    <div class="lienzo"><div id="capa" class="hoja" aria-hidden="true"></div><textarea id="txt" class="hoja" aria-label="Texto"></textarea></div>
     <div id="et">${et.html}</div>
     <div id="panel" hidden>
       <p class="mute" id="nPal"></p>
@@ -643,6 +1106,7 @@ async function vEditor(tipo, id, fechaPedida) {
   const autoAlto = () => { if (!txt) return; txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight + 2, innerHeight * .2) + 'px'; };
   if (!hoja) { autoAlto(); txt?.addEventListener('input', autoAlto); }
   et.montar($('#et input'));
+  const marcas = hoja ? montarMarcas(txt, borrador?.id === base.id && borrador.campos._marcas ? borrador.campos._marcas : existente ? marcasDe(existente) : [], () => guardarBorrador()) : null;
   if (hoja) { montarHoja(form, txt); if (!existente) txt.focus(); }
   const reg = montarRegistro($('#registro'), e.fecha, borrador?.id === base.id ? borrador.campos._dia : {});
   if (borrador && !existente) aviso('Borrador recuperado' + (hoja ? ' · en ⓘ puedes descartarlo' : ''));
@@ -713,24 +1177,27 @@ async function vEditor(tipo, id, fechaPedida) {
       c.estado = c.datos.hechos.trim() ? 'cerrado' : 'abierto';
     }
     if (tipo === 'test') {
-      const r = {};
+      // Lo respondido a preguntas que ya no existen se conserva
+      const r = Object.fromEntries(Object.entries(e.datos?.respuestas || {}).filter(([k]) => !itemsVisibles.some(it => it.id === k)));
       for (const it of itemsVisibles) {
         let v;
         if (it.type === 'scale') v = valsTest[it.id];
-        else if (it.type === 'choice') v = resp[it.id]?.value;
+        else if (it.type === 'choice' || it.type === 'yesno') v = resp[it.id]?.value;
         else v = $(`[data-ti="${CSS.escape(it.id)}"]`)?.value;
         if (v === undefined || v === '' ) continue;
-        r[it.id] = { name: it.name, type: it.type, left: it.left || '', right: it.right || '', value: it.type === 'scale' ? +v : v,
+        const antes = e.datos?.respuestas?.[it.id];
+        if (antes && String(antes.value) === String(v)) { r[it.id] = antes; continue; } // conserva lo que significaba al responder
+        r[it.id] = { name: it.name, type: it.type, left: it.left || '', right: it.right || '', value: it.type === 'scale' || it.type === 'number' ? +v : v, ...(it.type === 'number' && it.unit ? { unit: it.unit } : {}),
           ...(it.type === 'scale' && it.anchors?.[v] ? { anchor: it.anchors[v] } : {}) };
       }
-      c.datos = { respuestas: r };
+      c.datos = { respuestas: r, c: cid, nombre: nombreTipo({ tipo, datos: { c: cid } }) };
     }
     return c;
   };
 
   // Borrador continuo: si se cierra la app, no se pierde nada
   let bt = 0;
-  const yaBorrador = () => { clearTimeout(bt); bt = 0; if (!form.isConnected) return; try { localStorage.setItem(claveBorrador, JSON.stringify({ id: base.id, campos: { ...recoger(), _dia: reg.cambios() } })); } catch {} };
+  const yaBorrador = () => { clearTimeout(bt); bt = 0; if (!form.isConnected) return; try { localStorage.setItem(claveBorrador, JSON.stringify({ id: base.id, campos: { ...recoger(), _dia: reg.cambios(), ...(marcas ? { _marcas: marcas.lista() } : {}) } })); } catch {} };
   const guardarBorrador = () => { clearTimeout(bt); bt = setTimeout(yaBorrador, 400); };
   alSalir = () => { if (bt) yaBorrador(); };
   form.addEventListener('input', guardarBorrador);
@@ -742,7 +1209,7 @@ async function vEditor(tipo, id, fechaPedida) {
     const c = recoger(true), cambiosDia = reg.cambios();
     if (!c.fecha) { aviso('Falta la fecha'); return; }
     const ahora = new Date().toISOString();
-    const obj = { ...e, ...c }; delete obj._dia;
+    const obj = { ...e, ...c }; delete obj._dia; delete obj._marcas;
     obj._textoNuevo = !!existente?._textoNuevo;
     if (txt) {
       // Si el usuario no ha tocado el texto, se conserva el original exacto (con sus saltos de línea)
@@ -759,6 +1226,7 @@ async function vEditor(tipo, id, fechaPedida) {
     await guardarDia(c.fecha, cambiosDia);
     S.entradas.set(obj.id, obj);
     await encolar('entradas', obj);
+    if (marcas) await guardarMarcas(obj, marcas.lista());
     localStorage.removeItem(claveBorrador);
     aviso('Guardada');
     location.replace('#/entrada/' + obj.id);
@@ -766,12 +1234,13 @@ async function vEditor(tipo, id, fechaPedida) {
 }
 
 /* ---- Lectura de una entrada ---- */
-function vEntrada(id) {
+function vEntrada(id, irA) {
   const e = S.entradas.get(id);
   if (!e || e.borrado) { poner('Entrada', '<p class="vacio">No encuentro esta entrada.</p>', {atras:true}); return; }
   const d = e.datos || {};
+  const otra = e.tipo === 'normal' && !e.texto && (e.fotos || []).length ? vivas().find(x => x.id !== e.id && x.fecha === e.fecha && x.tipo === 'normal' && x.texto) : null;
   poner(tituloFecha(e.fecha), `
-    <div class="meta"><span>${esc(fechaLarga(e.fecha))}</span>${e.tipo !== 'normal' ? `<span class="tipo">${esc(TIPOS[e.tipo])}${e.estado === 'abierto' ? ' · abierto' : ''}</span>` : ''}
+    <div class="meta"><span>${esc(fechaLarga(e.fecha))}</span>${e.tipo !== 'normal' ? `<span class="tipo">${esc(nombreTipo(e))}${e.estado === 'abierto' ? ' · abierto' : ''}</span>` : ''}
       ${palabrasDe(e) ? `<span>${nPal(palabrasDe(e))}</span>` : ''}
       ${e.lugar || e.lat ? `<span>📍 ${esc(e.lugar || e.lat + ', ' + e.lon)}</span>` : ''}
       ${e.escrita_el ? `<span>Escrita el ${esc(fechaHora(e.escrita_el))}</span>` : ''}
@@ -780,17 +1249,25 @@ function vEntrada(id) {
         <label>Confianza</label><b>${esc(d.confianza ?? '–')}</b>/100
         <label>Después · hechos</label>${d.hechos ? '<p class="texto" id="pHechos"></p>' : `<p class="abierto">Abierto. <a href="#/escribir/${esc(e.id)}">Rellenar el después</a></p>`}</div>` : ''}
     ${e.tipo === 'test' ? `<div class="card">${Object.values(d.respuestas || {}).map(a => a.type === 'scale'
-        ? `<div class="barra"><span>${esc(a.name)}</span><i><em style="width:${Math.max(0, Math.min(10, +a.value)) * 10}%"></em></i><b>${esc(a.value)}</b></div>`
-        : `<p class="peq"><span class="mute">${esc(a.name)}:</span> ${esc(a.value)}</p>`).join('') || '<p class="mute">Sin respuestas</p>'}</div>` : ''}
-    ${e.texto ? '<div class="card"><p class="texto" id="pTexto"></p></div>' : ''}
+        ? `<div class="barra"><span>${esc(a.name)}</span><i><em style="width:${Math.max(0, Math.min(10, +a.value)) * 10}%;${cielo(a.value)}"></em></i><b>${esc(a.value)}</b></div>`
+        : `<p class="peq"><span class="mute">${esc(a.name)}:</span> ${esc(a.value)}${a.unit ? ' ' + esc(a.unit) : ''}</p>`).join('') || '<p class="mute">Sin respuestas</p>'}</div>` : ''}
+    ${e.texto ? '<div class="card"><button type="button" id="marcar" class="bmarcar">' + IC.marca + 'Marcar</button><p class="texto" id="pTexto"></p></div>' : ''}
     ${(e.fotos || []).map((f, i) => `<img class="foto" data-foto="${esc(f)}" alt="Foto ${i + 1}">`).join('')}
     ${numerosHTML(regDia(e.fecha))}
     <p class="peq"><a href="#/dia/${esc(e.fecha)}">Registro del día</a></p>
     ${(e.etiquetas || []).length ? `<div class="chips" style="margin:12px 0">${e.etiquetas.map(t => `<a class="chip" href="#/historial?etiqueta=${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</div>` : ''}
-    <div class="fila" style="margin-top:16px"><button id="editar">Editar</button><button id="copiar">Copiar texto</button><button id="borrar" class="peligro">Borrar</button></div>
+    <div class="fila" style="margin-top:16px"><button id="editar">Editar</button><button id="copiar">Copiar</button><button id="borrar" class="peligro">Borrar</button></div>
+    ${otra ? `<button id="pasar" style="width:100%;margin-top:8px">Pasar ${e.fotos.length === 1 ? 'la foto' : 'las fotos'} a la otra entrada de este día</button>` : ''}
   `, { atras: true, tab: 'historial' });
+  if (otra) $('#pasar').onclick = async () => {
+    const o = structuredClone(otra), ahora = new Date().toISOString();
+    o.fotos = [...(o.fotos || []), ...e.fotos]; o.etiquetas = [...new Set([...(o.etiquetas || []), ...(e.etiquetas || [])])]; o.editado = ahora;
+    S.entradas.set(o.id, o); await encolar('entradas', o);
+    const v = { ...e, borrado: true, editado: ahora }; S.entradas.set(v.id, v); await encolar('entradas', v);
+    aviso('Hecho'); location.replace('#/entrada/' + o.id);
+  };
   // textContent: se muestra exactamente lo guardado
-  if ($('#pTexto')) $('#pTexto').textContent = e.texto;
+  if ($('#pTexto')) montarLectura(e, irA);
   if ($('#pPred')) $('#pPred').textContent = d.prediccion || '';
   if ($('#pHechos')) $('#pHechos').textContent = d.hechos || '';
   cargarFotos(vista());
@@ -809,8 +1286,9 @@ function vHistorial(q) {
   const tags = etiquetasUsadas();
   poner('Historial', `
     <input type="search" id="buscar" placeholder="Buscar en el diario" value="${esc(estado.q)}" aria-label="Buscar">
-    <div class="chips" id="tipos" style="margin-top:8px">${[['', 'Todas'], ['normal', 'Entradas'], ['test', 'Tests'], ['experimento', 'Experimentos'], ['abierto', 'Abiertos']].map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${estado.tipo === k}">${n}</button>`).join('')}</div>
+    <div class="chips" id="tipos" style="margin-top:8px">${[['', 'Todas'], ['normal', 'Entradas'], ['test', 'Cuestionarios'], ['experimento', 'Experimentos'], ['abierto', 'Abiertos']].map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${estado.tipo === k}">${n}</button>`).join('')}</div>
     <div class="chips" id="tags" style="margin-top:6px;max-height:84px;overflow:auto">${tags.map(t => `<button class="chip" data-t="${esc(t)}" aria-pressed="${estado.et === t}">${esc(t)}</button>`).join('')}</div>
+    ${temas().length ? `<div class="chips" style="margin-top:6px;max-height:84px;overflow:auto">${temas().map(t => `<a class="chip tm" style="--h:${+t.datos.h || 0}" href="#/tema/${esc(t.id)}">${IC.marca}${esc(t.datos.nombre)}</a>`).join('')}</div>` : ''}
     <p class="mute peq" id="cuenta"></p><div id="lista"></div>`, { tab: 'historial' });
   const pintar = () => {
     const palabras = norm(estado.q).split(/\s+/).filter(Boolean);
@@ -852,7 +1330,7 @@ function vCalendario(mes) {
   let k = sessionStorage.getItem('cal_k') || 'animo'; if (!ops.some(o => o.k === k)) k = ops[0]?.k;
   poner('Calendario', `<div class="mesnav"><button id="ant" aria-label="Mes anterior">‹</button><b>${MESES[mm - 1]} ${y}</b><button id="sig" aria-label="Mes siguiente"${m >= hoy.slice(0, 7) ? ' disabled' : ''}>›</button></div>
     ${ops.length ? `<select id="calk" aria-label="Dato que se ve en cada día">${ops.map(o => `<option value="${o.k}"${o.k === k ? ' selected' : ''}>${esc(o.n)}${o.esc ? '' : ' (h)'}</option>`).join('')}</select>` : ''}
-    <div class="cal" id="cal"></div><p class="mute peq">Toca un día para registrar sus datos o ver lo que escribiste. El punto indica que hay una entrada.</p>
+    <div class="cal" id="cal"></div><p class="cuenta"><b>${diasEscritos(m).size}</b> días escritos este mes <span class="mute">${nNum(diasEscritos().size)} en total</span></p><p class="mute peq">Toca un día para registrar sus datos o ver lo que escribiste. El punto indica que hay una entrada.</p>
     ${m !== hoy.slice(0, 7) ? '<button id="hoyb">Ir a este mes</button>' : ''}`, { tab: 'calendario' });
   const pintar = () => {
     const nd = new Date(y, mm, 0).getDate(), hueco = (new Date(y, mm - 1, 1).getDay() + 6) % 7, med = MED[k];
@@ -860,7 +1338,7 @@ function vCalendario(mes) {
     $('#cal').innerHTML = ['L','M','X','J','V','S','D'].map(l => `<span class="dl">${l}</span>`).join('') + '<i></i>'.repeat(hueco) + Array.from({ length: nd }, (_, i) => {
       const f = m + '-' + String(i + 1).padStart(2, '0'), v = rs.get(f)?.[k], cl = (f === hoy ? ' hoy' : '');
       const dentro = `<span>${i + 1}</span><b>${hay(v) ? esc(v) : ''}</b><em${con.has(f) ? ' class="si"' : ''}></em>`;
-      return f > hoy ? `<div class="d fut">${dentro}</div>` : `<a class="d${cl}" href="#/dia/${f}" aria-label="${esc(fechaLarga(f))}${hay(v) ? ', ' + esc(med.n) + ' ' + esc(v) : ''}${con.has(f) ? ', con entrada' : ''}"${hay(v) ? ` style="--p:${Math.round(8 + Math.min(1, +v / max) * 52)}%"` : ''}>${dentro}</a>`;
+      return f > hoy ? `<div class="d fut">${dentro}</div>` : `<a class="d${cl}" href="#/dia/${f}" aria-label="${esc(fechaLarga(f))}${hay(v) ? ', ' + esc(med.n) + ' ' + esc(v) : ''}${con.has(f) ? ', con entrada' : ''}"${hay(v) ? ` style="${cielo(+v / max * 10)}border-color:transparent"` : ''}>${dentro}</a>`;
     }).join('');
   };
   pintar();
@@ -889,7 +1367,7 @@ function vDia(f) {
 /* ---- Qué registro cada día ---- */
 function vMedidas() {
   const abiertas = new Set();
-  poner('Qué registro cada día', '<p class="mute peq">Activa lo que quieras apuntar. En las escalas puedes cambiar lo que significa cada número: cuanto más concreto, menos cambia tu criterio con el tiempo.</p><div id="ms"></div>', { atras: true, tab: 'ajustes' });
+  poner('Qué registro cada día', '<p class="mute peq">Activa lo que quieras apuntar. En las escalas puedes cambiar lo que significa cada número: cuanto más concreto, menos cambia tu criterio con el tiempo.</p><div id="ms"></div>', { atras: true, tab: 'mas' });
   const pintar = () => { $('#ms').innerHTML = MEDIDAS.map(m => `<div class="card" data-m="${m.k}"><label class="op"><span>${esc(m.n)}${m.esc ? '' : ' (h)'}</span><input type="checkbox" data-on${medidaActiva(m) ? ' checked' : ''}></label>
     ${m.esc ? `<details class="toda"${abiertas.has(m.k) ? ' open' : ''}><summary>Qué significa cada número</summary>${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<div class="anc"><b>${n}</b><textarea rows="2" data-a="${n}" aria-label="${esc(m.n)} ${n}">${esc(definicion(m.k, n))}</textarea></div>`).join('')}</details>` : ''}</div>`).join(''); };
   pintar();
@@ -905,12 +1383,12 @@ const tituloNota = n => (String(n.texto || '').split(/\r?\n/).find(l => l.trim()
 function vNotas() {
   const lista = [...S.notas.values()].filter(n => !n.borrado).sort((a, b) => (b.editado || b.creado || '').localeCompare(a.editado || a.creado || ''));
   poner('Notas', `<button class="prim grande" id="nuevaNota">＋ Nueva nota</button><div style="margin-top:12px">${lista.map(n => `<a class="card ent" href="#/nota/${esc(n.id)}"><div class="t"><b>${esc(tituloNota(n))}</b></div>
-    <p>${esc(String(n.texto || '').replace(/\s+/g, ' ').trim().slice(tituloNota(n).length, 200))}</p></a>`).join('') || '<p class="vacio">Sin notas.</p>'}</div>`, { tab: 'notas' });
+    <p>${esc(String(n.texto || '').replace(/\s+/g, ' ').trim().slice(tituloNota(n).length, 200))}</p></a>`).join('') || '<p class="vacio">Sin notas.</p>'}</div>`, { atras: true, tab: 'mas' });
   $('#nuevaNota').onclick = () => location.hash = '#/nota/nueva';
 }
 function vNota(id) {
   const existente = id !== 'nueva' ? S.notas.get(id) : null;
-  if (id !== 'nueva' && !existente) { poner('Nota', '<p class="vacio">No encuentro esta nota.</p>', { atras: true, tab: 'notas' }); return; }
+  if (id !== 'nueva' && !existente) { poner('Nota', '<p class="vacio">No encuentro esta nota.</p>', { atras: true, tab: 'mas' }); return; }
   let b = null; const claveB = 'borrador:nota:' + (existente ? id : 'nueva'); try { b = JSON.parse(localStorage.getItem(claveB) || 'null'); } catch {}
   if (b && !existente && !(b.texto || '').trim()) b = null;
   const n = existente ? structuredClone(existente) : { id: b?.id || rid(), texto: '', etiquetas: [], creado: '', escrita_el: '', editado: '', origen: 'app', borrado: false };
@@ -920,7 +1398,7 @@ function vNota(id) {
     <div id="panel" hidden><p class="mute" id="nPal"></p>${existente?.escrita_el ? `<p class="mute peq">Creada el ${esc(fechaHora(existente.escrita_el))}</p>` : ''}
     ${existente ? '<div class="fila" style="margin-top:10px"><button type="button" id="copiar">Copiar</button><button type="button" id="borrar" class="peligro">Borrar</button></div>' : ''}
     <button type="button" class="prim" id="cerrarPanel">Volver a escribir</button></div>
-  </form>`, { atras: true, tab: 'notas', hoja: true });
+  </form>`, { atras: true, tab: 'mas', hoja: true });
   const txt = $('#txt'), original = existente?.texto || '';
   txt.value = b && b.id === n.id ? b.texto : original;
   txt.addEventListener('input', () => { try { localStorage.setItem(claveB, JSON.stringify({ id: n.id, texto: txt.value })); } catch {} });
@@ -948,8 +1426,8 @@ function series() {
   out.push({ k: 'confianza', n: 'Confianza (experimentos)', max: 100, u: '', get: e => e.tipo === 'experimento' ? e.datos?.confianza : '' });
   out.push({ k: 'palabras', n: 'Palabras escritas', max: null, suma: true, get: e => palabrasDe(e) || '' });
   const vistos = new Map();
-  for (const e of vivas()) for (const [id, a] of Object.entries(e.datos?.respuestas || {})) if (a.type === 'scale') vistos.set(id, S.items.get(id)?.name || a.name);
-  for (const [id, n] of vistos) out.push({ k: 't:' + id, n: 'Test · ' + n, max: 10, u: '', get: e => e.datos?.respuestas?.[id]?.value });
+  for (const e of vivas()) for (const [id, a] of Object.entries(e.datos?.respuestas || {})) if (['scale', 'number', 'yesno'].includes(a.type)) vistos.set(id, { t: a.type, n: nombreTipo(e) + ' · ' + (S.items.get(id)?.name || a.name) + (a.type === 'yesno' ? ' (1 = sí)' : a.unit ? ' (' + a.unit + ')' : '') });
+  for (const [id, x] of vistos) out.push({ k: 't:' + id, n: x.n, max: x.t === 'scale' ? 10 : x.t === 'yesno' ? 1 : null, u: '', get: e => { const a = e.datos?.respuestas?.[id]; return a?.type === 'yesno' ? (a.value === 'Sí' ? 1 : 0) : a?.value; } });
   return out;
 }
 function vGraficas() {
@@ -957,7 +1435,7 @@ function vGraficas() {
   const st = { k: sessionStorage.getItem('graf_k') || 'animo', r: sessionStorage.getItem('graf_r') || '90' };
   poner('Gráficas', `<select id="serie" aria-label="Dato">${ss.map(s => `<option value="${esc(s.k)}"${s.k === st.k ? ' selected' : ''}>${esc(s.n)}</option>`).join('')}</select>
     <div class="chips" id="rango" style="margin:8px 0 12px">${[['30', '30 días'], ['90', '3 meses'], ['365', '1 año'], ['0', 'Todo']].map(([k, n]) => `<button class="chip" data-r="${k}" aria-pressed="${st.r === k}">${n}</button>`).join('')}</div>
-    <div class="card" id="g"></div><div class="card" id="sem"></div>`, { tab: 'graficas' });
+    <div class="card" id="g"></div><div class="card" id="sem"></div>`, { atras: true, tab: 'mas' });
   const pintar = () => {
     sessionStorage.setItem('graf_k', st.k); sessionStorage.setItem('graf_r', st.r);
     const s = ss.find(x => x.k === st.k) || ss[0];
@@ -978,11 +1456,11 @@ function vGraficas() {
     const y = v => T + (1 - v / vmax) * (H - T - B);
     const media = pts.reduce((a, p) => a + p.v, 0) / pts.length;
     const ticks = [0, vmax / 2, vmax].map(v => `<line class="eje" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${+v.toFixed(1)}</text>`).join('');
-    const etiquetasX = [pts[0].f, pts[pts.length - 1].f].map((f, i) => `<text x="${x(f)}" y="${H - 8}" text-anchor="${i ? 'end' : 'start'}">${tituloFecha(f).slice(2)}</text>`).join('');
+    const etiquetasX = [t0, t1].map(t => iso(new Date(t))).map((f, i) => `<text x="${i ? W - R : L}" y="${H - 8}" text-anchor="${i ? 'end' : 'start'}">${tituloFecha(f).slice(2)}</text>`).join('');
     const d = pts.map((p, i) => (i ? 'L' : 'M') + x(p.f).toFixed(1) + ' ' + y(p.v).toFixed(1)).join(' ');
     $('#g').innerHTML = `<svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.n)}">${ticks}
       <line class="med" x1="${L}" x2="${W - R}" y1="${y(media)}" y2="${y(media)}"/>
-      <path class="lin" d="${d}"/>${pts.length <= 120 ? pts.map(p => `<circle cx="${x(p.f)}" cy="${y(p.v)}" r="3.2"><title>${tituloFecha(p.f)}: ${+p.v.toFixed(2)}</title></circle>`).join('') : ''}${etiquetasX}</svg>
+      <path class="area" d="${d} L${x(pts[pts.length - 1].f).toFixed(1)} ${H - B} L${x(pts[0].f).toFixed(1)} ${H - B}Z"/><path class="lin" d="${d}"/>${pts.length <= 120 ? pts.map(p => `<circle cx="${x(p.f)}" cy="${y(p.v)}" r="3.2"><title>${tituloFecha(p.f)}: ${+p.v.toFixed(2)}</title></circle>`).join('') : ''}${etiquetasX}</svg>
       <div class="stats"><div><b>${media.toFixed(1)}</b>media</div><div><b>${+Math.min(...pts.map(p => p.v)).toFixed(1)}</b>mín</div><div><b>${+Math.max(...pts.map(p => p.v)).toFixed(1)}</b>máx</div><div><b>${pts.length}</b>días</div></div>`;
     const sem = [1, 2, 3, 4, 5, 6, 0].map(dw => { const vs = pts.filter(p => fechaDe(p.f).getDay() === dw).map(p => p.v); return { dw, n: vs.length, m: vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null }; });
     $('#sem').innerHTML = `<b class="peq">Media por día de la semana</b>` + sem.map(z => `<div class="barra"><span>${DIAS[z.dw]}</span><i><em style="width:${z.m === null ? 0 : z.m / vmax * 100}%"></em></i><b>${z.m === null ? '–' : z.m.toFixed(1)}</b></div>`).join('');
@@ -992,14 +1470,21 @@ function vGraficas() {
   pintar();
 }
 
-/* ---- Ítems del test ---- */
-function vItems() {
+/* ---- Preguntas de un cuestionario ---- */
+function vItems(cid) {
+  const cu = cuest(cid); if (!cu) { location.replace('#/cuestionarios'); return; }
   const abiertos = new Set();
-  const lista = () => [...S.items.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const TT = { scale: 'Escala 0-10', text: 'Texto libre', choice: 'Opciones' };
-  poner('Ítems del test', `<div id="its"></div><button id="add" style="width:100%;border-style:dashed">＋ Añadir ítem</button>`, { atras: true, tab: 'ajustes' });
+  const lista = () => itemsDe(cid);
+  const TT = { scale: 'Escala 0-10', text: 'Texto', choice: 'Opciones', yesno: 'Sí o no', number: 'Cantidad' };
+  poner('Editar cuestionario', `<div class="card" id="cu"><label for="cun" style="margin-top:0">Nombre</label><input id="cun" value="${esc(cu.nombre)}"><label for="cud">Descripción breve (opcional)</label><input id="cud" value="${esc(cu.desc)}">
+      <label class="op"><span>Mostrar en Escribir</span><input type="checkbox" id="cua"${cu.activo ? ' checked' : ''}></label>
+      ${cid === 'test' ? '' : '<button id="cub" class="peligro">Borrar cuestionario</button>'}</div>
+    <h2>Preguntas</h2><div id="its"></div><button id="add" style="width:100%;border-style:dashed">＋ Añadir pregunta</button>`, { atras: true, tab: 'mas' });
+  $('#cu').addEventListener('change', () => guardarCuest(cid, { nombre: $('#cun').value, desc: $('#cud').value, activo: $('#cua').checked }));
+  $('#cub') && seguro($('#cub'), async () => { await guardarCuest(cid, {}, true); aviso('Borrado. Lo que respondiste se conserva'); location.replace('#/cuestionarios'); });
   const timers = {};
-  const guardarIt = (it, ya) => { clearTimeout(timers[it.id]); const f = () => encolar('items', it); if (ya) f(); else timers[it.id] = setTimeout(f, 600); };
+  const guardarIt = (it, ya) => { clearTimeout(timers[it.id]); const f = () => { delete sinGuardar[it.id]; return encolar('items', it); }; revs.set('items:' + it.id, rid()); if (ya) f(); else { sinGuardar[it.id] = f; timers[it.id] = setTimeout(f, 600); } };
+  const sinGuardar = {}; alSalir = () => { for (const [k, f] of Object.entries(sinGuardar)) { clearTimeout(timers[k]); f(); } };
   const pintar = () => {
     $('#its').innerHTML = lista().map((it, i) => {
       const a = it.anchors || {}, ab = abiertos.has(it.id);
@@ -1008,10 +1493,11 @@ function vItems() {
         <label>Tipo</label><select data-f="type">${Object.entries(TT).map(([k, v]) => `<option value="${k}"${it.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         ${it.type === 'scale' ? `<div class="fila"><div><label>Polo del 0</label><input data-f="left" value="${esc(it.left)}"></div><div><label>Polo del 10</label><input data-f="right" value="${esc(it.right)}"></div></div>
           <label>Qué significa cada número</label>${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<div class="anc"><b>${n}</b><textarea rows="1" data-a="${n}">${esc(a[n])}</textarea></div>`).join('')}` : ''}
-        ${it.type === 'choice' ? `<label>Opciones, separadas por comas</label><input data-f="options" value="${esc(it.options)}">` : ''}
-        <label>Nota para mí</label><input data-f="hint" value="${esc(it.hint)}">
+        ${it.type === 'choice' ? `<label>Opciones, una por línea</label><textarea data-f="options" rows="4">${esc(it.options && !String(it.options).includes('\n') ? opcionesDe(it).join('\n') : it.options)}</textarea>` : ''}
+        ${it.type === 'number' ? `<label>Unidad (opcional)</label><input data-f="unit" value="${esc(it.unit)}">` : ''}
+        <label>Aclaración (se ve al responder)</label><input data-f="hint" value="${esc(it.hint)}">
         <div class="fila" style="margin-top:12px"><button data-act="up">Subir</button><button data-act="down">Bajar</button><button data-act="toggle">${it.active === false ? 'Activar' : 'Desactivar'}</button><button data-act="del" class="peligro">Borrar</button></div>` : ''}</div>`;
-    }).join('') || '<p class="vacio">Sin ítems.</p>';
+    }).join('') || '<p class="vacio">Sin preguntas.</p>';
   };
   $('#its').addEventListener('click', ev => {
     const card = ev.target.closest('.item'); if (!card) return; const it = S.items.get(card.dataset.id);
@@ -1033,7 +1519,7 @@ function vItems() {
     guardarIt(it);
   });
   $('#its').addEventListener('change', ev => { if (ev.target.dataset.f !== 'type') return; const it = S.items.get(ev.target.closest('.item').dataset.id); it.type = ev.target.value; guardarIt(it, true); pintar(); });
-  $('#add').onclick = () => { const it = { id: rid(), name: '', type: 'scale', left: '', right: '', anchors: {}, order: S.items.size, active: true }; S.items.set(it.id, it); abiertos.add(it.id); guardarIt(it, true); pintar(); };
+  $('#add').onclick = () => { const it = { id: (cid === 'test' ? '' : 'q:' + cid + ':') + rid(), name: '', type: 'scale', left: '', right: '', anchors: {}, order: Math.max(-1, ...lista().map(x => x.order ?? 0)) + 1, active: true }; S.items.set(it.id, it); abiertos.add(it.id); guardarIt(it, true); pintar(); };
   pintar();
 }
 
@@ -1050,13 +1536,13 @@ async function vAjustes() {
       <label class="op"><span>El día termina a las</span><select data-vista="corte">${[0,1,2,3,4,5,6,7,8,9,10].map(h => `<option value="${h}"${+V.corte === h ? ' selected' : ''}>${h}:00</option>`).join('')}</select></label>
       <label class="op"><span>Añadir la ubicación automáticamente</span><input type="checkbox" data-vista="ubic"${V.ubic ? ' checked' : ''}></label></div>
     <div class="card"><a href="#/medidas"><b>Qué registro cada día</b></a><p class="mute peq" style="margin:4px 0 0">Ánimo, dopamina, horas… y lo que significa cada número</p></div>
-    <div class="card"><a href="#/items"><b>Ítems del test de interacciones</b></a></div>
+    <div class="card"><a href="#/cuestionarios"><b>Cuestionarios</b></a><p class="mute peq" style="margin:4px 0 0">Crear cuestionarios y editar sus preguntas</p></div>
     <div class="card"><b>Copia de seguridad</b><p class="mute peq">Descarga todo lo que hay en este dispositivo en un archivo.</p><button id="exportar">Descargar copia (JSON)</button></div>
     <details class="card"><summary><b>Conexión con Google</b></summary>
       <p class="mute peq">Normalmente se configura sola al abrir el enlace de emparejamiento.</p>
       <label for="cu">URL del servidor (Apps Script)</label><input id="cu" value="${esc(cfg.u || '')}">
       <label for="ck">Clave</label><input id="ck" type="password" value="${esc(cfg.k || '')}">
-      <div class="fila" style="margin-top:10px"><button id="gcfg">Guardar conexión</button><button id="todo">Volver a descargar todo</button></div></details>`, { tab: 'ajustes' });
+      <div class="fila" style="margin-top:10px"><button id="gcfg">Guardar conexión</button><button id="todo">Volver a descargar todo</button></div></details>`, { atras: true, tab: 'mas' });
   const est = async () => { const c = (await idbAll('cola')).length; $('#est') && ($('#est').textContent = !cfg.u ? 'Sin emparejar con Google.' : (navigator.onLine ? 'Con conexión. ' : 'Sin conexión. ') + (c ? c + ' cambios pendientes de subir.' : 'Todo subido.') + (S.error ? ' Último error: ' + S.error : '') + ''); };
   est();
   $$('[data-vista]').forEach(i => i.onchange = () => { V[i.dataset.vista] = i.type === 'checkbox' ? i.checked : i.value; localStorage.setItem('diario_vista', JSON.stringify(V)); aplicarVista(); });
@@ -1080,9 +1566,16 @@ async function iniciar() {
     history.replaceState(null, '', location.pathname + '#/');
   }
   await abrirDB();
+  // Reparación de fotos: #fotos=<base64 de {nombre provisional: archivo}>
+  const mf = location.hash.match(/^#fotos=([A-Za-z0-9_\-=]+)/);
+  if (mf) {
+    try { const j = JSON.parse(atob(mf[1].replace(/-/g, '+').replace(/_/g, '/'))); await meta('fotosSubidas', { ...(await meta('fotosSubidas') || {}), ...j }); setTimeout(() => aviso('Fotos recuperadas'), 300); }
+    catch { setTimeout(() => aviso('Enlace no válido'), 300); }
+    history.replaceState(null, '', location.pathname + '#/');
+  }
   for (const t of ['entradas', 'notas', 'items']) for (const o of await idbAll(t)) S[t].set(o.id, o);
   for (const [id, it] of S.items) if (it.borrado) S.items.delete(id);
-  S.cola = (await idbAll('cola')).length;
+  const cola = await idbAll('cola'); S.cola = cola.length; for (const c of cola) revs.set(c.clave, c.rev);
   $('#atras').onclick = () => history.length > 1 ? history.back() : (location.hash = '#/');
   addEventListener('hashchange', navegar);
   navegar(); pintarEstado();
@@ -1093,7 +1586,7 @@ async function iniciar() {
   setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 120000);
   if ('serviceWorker' in navigator) {
     const habia = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !$('form[data-editando]')) location.reload(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !ocupado()) location.reload(); });
     navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); })).catch(() => {});
   }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});

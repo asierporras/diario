@@ -1,12 +1,30 @@
-# Estado técnico (para retomar el trabajo en otra conversación)
+# Estado técnico (para retomar el trabajo en otra conversación) · v1.6.0
 
 **Regla absoluta:** el texto del usuario nunca se edita, corrige ni completa. `\r\n` incluido. Si no lo toca, no se reenvía (`_textoNuevo`). Ningún texto personal ni generado por IA en este repositorio ni en la app (es público).
 
-- `app.js` toda la app (sin dependencias) · `style.css` · `sw.js` (subir `diario-vX` en cada publicación, junto con `VERSION`).
-- Servidor: Apps Script "Diario servidor" → hoja "Diario" (Entradas, Notas, Items, Trozos, Versiones) y carpeta "Diario · fotos". La app usa siempre la URL `/exec` (`SERVIDOR`); la `/dev` falla.
-- Filas de Entradas por `tipo`: `normal`, `test`, `experimento` (entradas) · `dia` (registro del día, id `dia-AAAA-MM-DD`) · `ajustes` (medidas activas y descripciones de escalas, compartido entre aparatos). `vivas()` solo devuelve entradas.
-- Medidas del día: `MEDIDAS`. Con columna propia: animo, sueno, trabajo. El resto en `datos`. Retiradas de la interfaz, con datos antiguos conservados en la hoja: satisfaccion, clase.
-- El servidor admite campos nuevos dentro de `datos` sin cambiar nada. Una columna nueva sí obliga a actualizar y volver a implementar el Apps Script.
-- Aspecto y hora de fin del día: `V` (localStorage, por aparato).
-- El test usa los `Items`; cada respuesta guarda copia de nombre y tipo del ítem.
-- Probar siempre en 360×760 con servidor simulado, y comprobar que el texto queda idéntico, antes de publicar.
+Objetivos, decisiones y pendientes (lo no técnico) están en el documento privado de Asier «App del diario: objetivos y decisiones» (Claude Docs). Leerlo también antes de empezar.
+
+## Archivos
+- `app.js` toda la app (sin dependencias) · `style.css` · `fonts/` (Bricolage Grotesque, OFL) · `sw.js` (subir `diario-vX` en cada publicación, junto con `VERSION`; archivo nuevo = añadirlo a `ARCHIVOS`). GitHub Pages publica `main`.
+- Servidor: Apps Script "Diario servidor" → hoja "Diario" (Entradas, Notas, Items, Trozos, Versiones) y carpeta "Diario · fotos". La app usa siempre la URL `/exec` (`SERVIDOR`); la `/dev` falla. No se ha tocado desde el 13/12/2026.
+- El servidor admite campos nuevos dentro de `datos` (y en los Items) sin cambiar nada. Una columna nueva sí obliga a actualizar y volver a implementar el Apps Script.
+
+## Filas de Entradas por `tipo` (`vivas()` solo devuelve entradas)
+- Entradas: `normal`, `test` (respuesta a un cuestionario: `datos.c` = cuestionario, `datos.nombre`, `datos.respuestas` con copia de nombre, tipo y descripción de cada pregunta al responder), `experimento`.
+- `dia` (registro del día, id `dia-AAAA-MM-DD`) · `ajustes` (medidas activas y descripciones de escalas).
+- `tema`: `datos.nombre`, `h` (tono), `palabras` (última búsqueda).
+- `fragmento`: `texto` = copia exacta; `datos.entrada`, `ini`, `fin` (posición en el texto de la entrada), `temas` (ids). `ubicar()` lo vuelve a encontrar si la entrada cambió. Marcar nunca toca la fila de la entrada.
+- `lista`: `datos.nombre`, `desc`.
+- `idea`: `texto` = versión actual; `datos.lista`, `desde`, `v` (desde cuándo está la versión actual), `antes` [{texto, desde, hasta}], `fin` (desde cuándo ya no vale), `orden`.
+- `cuestionario`: id `cuestionario-<c>`; `datos.nombre`, `desc`, `activo`. El original es `test` y puede no tener fila.
+
+## Items (preguntas)
+Las del test original no llevan prefijo; las demás, id `q:<cuestionario>:<id>`. Tipos: `scale`, `text`, `choice` (opciones por línea; las antiguas, por comas), `yesno`, `number` (`unit`).
+
+## Otras cosas
+- Medidas del día: `MEDIDAS`. Con columna propia: animo, sueno, trabajo. El resto en `datos`. Retiradas de la interfaz, con datos antiguos en la hoja: satisfaccion, clase.
+- Cola: `revs` (en memoria) manda sobre lo que se descarga; se anota antes de escribir en disco. No llamar a `idbPut('cola')` directamente: usar `aCola`/`encolar`.
+- Fotos: `meta.fotosSubidas` relaciona el nombre provisional (`local:`) con el archivo de Drive. `#fotos=<base64 JSON>` repara relaciones perdidas.
+- `refrescar()` no repinta si se está escribiendo (`ocupado()`).
+- Aspecto y hora de fin del día: `V` (localStorage, por aparato). Color de las escalas 0-10: `CIELO`.
+- Probar siempre en 360×760, claro y oscuro, con servidor simulado, y comprobar que el texto queda idéntico, antes de publicar.

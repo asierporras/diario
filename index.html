@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#f3efe7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16191c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6fc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10142b" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex, nofollow">
 <title>Diario</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,16 +18,16 @@
   <button id="atras" class="icono" aria-label="Atrás" hidden>‹</button>
   <h1 id="titulo">Diario</h1>
   <span id="estado" title="Sincronización"></span>
-  <span id="acciones" hidden><button type="button" id="btnAtras" aria-label="Deshacer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button type="button" id="btnAdelante" aria-label="Rehacer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button type="button" id="btnInfo" aria-label="Fecha, ubicación, fotos y registro">ⓘ</button><button type="button" id="btnGuardar" class="prim">Guardar</button></span>
+  <span id="acciones" hidden><button type="button" id="btnAtras" aria-label="Deshacer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button type="button" id="btnAdelante" aria-label="Rehacer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button type="button" id="btnMarca" aria-label="Marcar un fragmento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4.500C6 3.700 6.700 3 7.500 3h9c.8 0 1.500.7 1.500 1.500V21l-6-4.500z"/></svg></button><button type="button" id="btnInfo" aria-label="Fecha, ubicación, fotos y registro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 11.500V16M12 8h.01"/></svg></button><button type="button" id="btnGuardar" class="prim">Guardar</button></span>
 </header>
 <main id="vista" tabindex="-1"></main>
 <nav id="tabs">
-  <a href="#/" data-t="inicio"><span>✎</span>Escribir</a>
-  <a href="#/historial" data-t="historial"><span>☰</span>Historial</a>
-  <a href="#/calendario" data-t="calendario"><span>▦</span>Calendario</a>
-  <a href="#/notas" data-t="notas"><span>❏</span>Notas</a>
-  <a href="#/graficas" data-t="graficas"><span>∿</span>Gráficas</a>
-  <a href="#/ajustes" data-t="ajustes"><span>⚙</span>Ajustes</a>
+  <a href="#/" data-t="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4.500L16.200 4.300a1.800 1.800 0 0 1 2.600 0l.9.9a1.800 1.800 0 0 1 0 2.600L8.500 19z"/><path d="M14.500 6l3.500 3.500"/></svg>Escribir</a>
+  <a href="#/historial" data-t="historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.500A1.500 1.500 0 0 1 6.500 3H19v18H6.500A1.500 1.500 0 0 1 5 19.500z"/><path d="M9 8h6M9 12h6"/></svg>Historial</a>
+  <a href="#/calendario" data-t="calendario"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2.500"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/></svg>Calendario</a>
+  <a href="#/temas" data-t="temas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4.500C6 3.700 6.700 3 7.500 3h9c.8 0 1.500.7 1.500 1.500V21l-6-4.500z"/></svg>Temas</a>
+  <a href="#/listas" data-t="listas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.500 6h.01M4.500 12h.01M4.500 18h.01" stroke-width="3"/></svg>Listas</a>
+  <a href="#/mas" data-t="mas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.200"/></svg>Más</a>
 </nav>
 <div id="aviso" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
