@@ -3,7 +3,7 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -121,8 +121,10 @@ const medidaActiva = m => ajustes().medidas?.[m.k] ?? !!m.on;
 const definicion = (k, v) => ajustes().escalas?.[k]?.[v] ?? MED[k]?.d?.[v] ?? '';
 const valorDe = (o, k) => (MED[k].col ? o[k] : o.datos?.[k]) ?? '';
 /** Registro de todos los días: manda la fila "dia"; si no existe, los números antiguos guardados en las entradas */
+let regMemo = null; // vale solo mientras se pinta una pantalla
 function registros() {
-  const r = new Map();
+  if (regMemo) return regMemo;
+  const r = regMemo = new Map(); queueMicrotask(() => { regMemo = null; });
   for (const e of vivas()) for (const m of MEDIDAS) if (m.col && hay(e[m.k])) (r.get(e.fecha) || r.set(e.fecha, {}).get(e.fecha))[m.k] = String(e[m.k]);
   for (const e of S.entradas.values()) if (e.tipo === 'dia' && !e.borrado) { const o = {}; for (const m of MEDIDAS) { const v = valorDe(e, m.k); if (hay(v)) o[m.k] = String(v); } r.set(e.fecha, o); }
   return r;
@@ -135,7 +137,7 @@ async function guardarDia(fecha, cambios) {
   o.borrado = false; o.datos = { ...(o.datos || {}) };
   for (const m of MEDIDAS) { const x = v[m.k] ?? ''; if (m.col) o[m.k] = x; else if (hay(x)) o.datos[m.k] = x; else delete o.datos[m.k]; }
   o.editado = new Date().toISOString();
-  S.entradas.set(id, o); await encolar('entradas', o);
+  S.entradas.set(id, o); regMemo = null; await encolar('entradas', o);
 }
 /** Formulario del registro. No toca nada que el usuario no haya marcado */
 function montarRegistro(raiz, fecha, cambios = {}, alCambiar = () => {}) {
@@ -566,6 +568,12 @@ async function guardarFila(o, cambios = {}) {
   if (o.sync && n.texto !== o.texto) n._textoNuevo = true;
   S.entradas.set(n.id, n); await encolar('entradas', n); return n;
 }
+/** Guarda sin hacer esperar a la pantalla. Si el móvil no consigue guardar, lo dice */
+function guardarYa(o) {
+  const t = setTimeout(() => aviso('Está tardando en guardarse. No cierres la app'), 6000);
+  guardarFila(o).catch(e => aviso('No se ha podido guardar: ' + (e?.message || e))).finally(() => clearTimeout(t));
+  return S.entradas.get(o.id);
+}
 /** Botón que pide un segundo toque antes de hacer algo que quita cosas */
 function seguro(b, fn) {
   const t = b.textContent;
@@ -580,10 +588,10 @@ const porNombre = (a, b) => String(a.datos.nombre).localeCompare(String(b.datos.
 /* ---- temas y fragmentos ---- */
 const TONOS = [165, 35, 260, 340, 205, 90, 15, 300, 185, 55];
 const temas = () => deTipo('tema').sort(porNombre);
-async function crearTema(nombre) {
+function crearTema(nombre) {
   nombre = nombre.trim(); const ya = temas().find(t => norm(t.datos.nombre) === norm(nombre)); if (ya) return ya;
   const n = deTipo('tema').length;
-  return guardarFila(nuevaFila('tema', diaDiario(), { nombre, h: TONOS[n % TONOS.length], palabras: '' }));
+  return guardarYa(nuevaFila('tema', diaDiario(), { nombre, h: TONOS[n % TONOS.length], palabras: '' }));
 }
 /** Dónde está ahora el fragmento en su entrada. Si la entrada cambió, lo busca; si ya no está, null */
 function ubicar(f) {
@@ -623,7 +631,7 @@ function elegirTemas(actuales = [], existente = false) {
     document.body.appendChild(d);
     const inp = $('input', d);
     const pintar = () => { $('[data-ts]', d).innerHTML = temas().map(t => `<button type="button" class="chip tm" style="--h:${+t.datos.h || 0}" aria-pressed="${sel.has(t.id)}" data-t="${esc(t.id)}">${esc(t.datos.nombre)}</button>`).join('') || '<span class="mute peq">Aún no hay temas: crea el primero.</span>'; };
-    const crear = async () => { if (!inp.value.trim()) return; const v = inp.value; inp.value = ''; sel.add((await crearTema(v)).id); pintar(); };
+    const crear = () => { if (!inp.value.trim()) return; const v = inp.value; inp.value = ''; sel.add(crearTema(v).id); pintar(); };
     const fin = v => { cerrarPanelSel = null; d.remove(); if (foco?.isConnected && foco.matches('textarea')) foco.focus({ preventScroll: true }); ok(v); };
     cerrarPanelSel = fin;
     inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); crear(); } });
@@ -631,11 +639,28 @@ function elegirTemas(actuales = [], existente = false) {
     d.addEventListener('click', async ev => {
       if (ev.target === d || ev.target.closest('[data-no]')) return fin(null);
       const c = ev.target.closest('[data-t]'); if (c) { sel.has(c.dataset.t) ? sel.delete(c.dataset.t) : sel.add(c.dataset.t); pintar(); return; }
-      if (ev.target.closest('[data-crear]')) return crear();
+      if (ev.target.closest('[data-crear]')) { if (!inp.value.trim()) { aviso('Escribe el nombre del tema'); inp.focus(); } return crear(); }
       if (ev.target.closest('[data-quitar]')) return fin([]);
-      if (ev.target.closest('[data-si]')) { await crear(); if (!sel.size) { aviso('Elige o crea un tema'); return; } fin([...sel]); }
+      if (ev.target.closest('[data-si]')) { crear(); if (!sel.size) { aviso('Elige o crea un tema'); return; } fin([...sel]); }
     });
     pintar();
+  });
+}
+
+/** Panel que pide un nombre. Devuelve el texto, o null si se cancela */
+function pedirNombre(titulo, ejemplo) {
+  cerrarPanel();
+  return new Promise(ok => {
+    const d = document.createElement('div'); d.className = 'panelsel'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', titulo);
+    d.innerHTML = `<form class="caja"><b>${esc(titulo)}</b><input type="text" placeholder="${esc(ejemplo)}" aria-label="Nombre" autocomplete="off" enterkeyhint="done"><p class="falta" role="alert" hidden>Escribe un nombre</p>
+      <div class="fila"><button type="button" data-no>Cancelar</button><button type="submit" class="prim">Crear</button></div></form>`;
+    document.body.appendChild(d);
+    const inp = $('input', d), fin = v => { cerrarPanelSel = null; d.remove(); ok(v); };
+    cerrarPanelSel = fin; inp.focus();
+    inp.addEventListener('input', () => { $('.falta', d).hidden = true; });
+    d.addEventListener('keydown', ev => { if (ev.key === 'Escape') fin(null); });
+    d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('[data-no]')) fin(null); });
+    $('form', d).addEventListener('submit', ev => { ev.preventDefault(); const v = inp.value.trim(); if (!v) { $('.falta', d).hidden = false; inp.focus(); return; } fin(v); });
   });
 }
 
@@ -777,9 +802,9 @@ function montarLectura(e, irA) {
 
 /* ---- sección Temas ---- */
 function vTemas() {
-  poner('Temas', `<form class="fila corta" id="nt"><input id="ntn" placeholder="Tema nuevo" aria-label="Tema nuevo" autocomplete="off"><button class="prim">Crear</button></form>
+  poner('Temas', `<button class="nuevo" id="nt">＋ Nuevo tema</button>
     <div class="rejilla" style="margin-top:16px">${temas().map(t => { const fs = fragmentosTema(t.id); return `<a class="tesela tema" style="--h:${+t.datos.h || 0}" href="#/tema/${esc(t.id)}"><b>${esc(t.datos.nombre)}</b><span>${fs.length} ${fs.length === 1 ? 'fragmento' : 'fragmentos'}</span></a>`; }).join('') || '<p class="vacio">Aún no hay temas. Crea uno aquí, o marca un trozo con el marcador al escribir o al releer.</p>'}</div>`, { tab: 'temas' });
-  $('#nt').onsubmit = async ev => { ev.preventDefault(); const v = $('#ntn').value; if (!v.trim()) return; location.hash = '#/tema/' + (await crearTema(v)).id; };
+  $('#nt').onclick = async () => { const v = await pedirNombre('Nuevo tema', 'Nombre del tema'); if (v) location.hash = '#/tema/' + crearTema(v).id; };
 }
 function vTema(id) {
   const t = S.entradas.get(id);
@@ -857,9 +882,9 @@ function ideaEn(i, f) {
 }
 const corta = f => tituloFecha(f).slice(2);
 function vListas() {
-  poner('Listas', `<form class="fila corta" id="nl"><input id="nln" placeholder="Lista nueva" aria-label="Lista nueva" autocomplete="off"><button class="prim">Crear</button></form>
+  poner('Listas', `<button class="nuevo" id="nl">＋ Nueva lista</button>
     <div style="margin-top:12px">${listas().map(l => { const is = ideasDe(l.id), v = is.filter(i => !i.datos.fin), u = is.map(i => [i.datos.v, i.datos.fin || ''].sort().pop()).sort().pop(); return `<a class="card ent" href="#/lista/${esc(l.id)}"><div class="t"><b>${esc(l.datos.nombre)}</b><span class="mute peq">${v.length}</span></div>${l.datos.desc ? `<p>${esc(l.datos.desc)}</p>` : ''}${u ? `<p>Último cambio: ${corta(u)}</p>` : ''}</a>`; }).join('') || '<p class="vacio">Aún no hay listas. Crea la primera con el nombre que quieras.</p>'}</div>`, { tab: 'listas' });
-  $('#nl').onsubmit = async ev => { ev.preventDefault(); const v = $('#nln').value.trim(); if (!v) return; const l = await guardarFila(nuevaFila('lista', diaDiario(), { nombre: v, desc: '' })); location.hash = '#/lista/' + l.id; };
+  $('#nl').onclick = async () => { const v = await pedirNombre('Nueva lista', 'Nombre de la lista'); if (v) location.hash = '#/lista/' + guardarYa(nuevaFila('lista', diaDiario(), { nombre: v, desc: '' })).id; };
 }
 function vLista(id) {
   const l = S.entradas.get(id);
@@ -901,7 +926,7 @@ function vLista(id) {
   };
   pintar();
   $('#ni').onsubmit = async ev => {
-    ev.preventDefault(); const t = $('#nit').value; if (!t.trim()) return; const f = $('#nif').value || hoy;
+    ev.preventDefault(); const t = $('#nit').value; if (!t.trim()) { aviso('Escribe algo primero'); $('#nit').focus(); return; } const f = $('#nif').value || hoy;
     $('#nit').value = ''; $('#nif').value = hoy; // antes de guardar, para no borrar lo que se escriba mientras tanto
     await guardarFila(nuevaFila('idea', f, { lista: id, desde: f, v: f, antes: [], fin: '', orden: Date.now() }, t));
     if (localStorage.getItem(claveB) === t) localStorage.removeItem(claveB); if ($('#nit')) pintar();
@@ -944,10 +969,10 @@ async function guardarCuest(id, d, borrado = false) {
   await guardarFila(f, { datos: { ...f.datos, ...d }, borrado });
 }
 function vCuestionarios() {
-  poner('Cuestionarios', `<form class="fila corta" id="nc"><input id="ncn" placeholder="Cuestionario nuevo" aria-label="Cuestionario nuevo" autocomplete="off"><button class="prim">Crear</button></form>
+  poner('Cuestionarios', `<button class="nuevo" id="nc">＋ Nuevo cuestionario</button>
     <div style="margin-top:12px">${cuests().map(c => { const n = itemsDe(c.id).filter(i => i.active !== false).length, r = vivas().filter(e => e.tipo === 'test' && (e.datos?.c || 'test') === c.id).length;
       return `<div class="card"><b>${esc(c.nombre || 'Sin nombre')}</b><p class="mute peq" style="margin:2px 0 8px">${n} ${n === 1 ? 'pregunta' : 'preguntas'} · ${r === 1 ? 'respondido 1 vez' : `respondido ${r} veces`}${c.activo ? '' : ' · oculto'}</p><div class="fila"><a class="boton" href="#/escribir?tipo=test&c=${encodeURIComponent(c.id)}">Responder</a><a class="boton" href="#/items/${esc(c.id)}">Editar</a></div></div>`; }).join('')}</div>`, { atras: true, tab: 'mas' });
-  $('#nc').onsubmit = async ev => { ev.preventDefault(); const v = $('#ncn').value.trim(); if (!v) return; const id = rid(); await guardarCuest(id, { nombre: v, desc: '', activo: true }); location.hash = '#/items/' + id; };
+  $('#nc').onclick = async () => { const v = await pedirNombre('Nuevo cuestionario', 'Nombre del cuestionario'); if (!v) return; const id = rid(); guardarYa({ ...filaVacia('cuestionario-' + id, 'cuestionario', diaDiario()), datos: { nombre: v, desc: '', activo: true } }); location.hash = '#/items/' + id; };
 }
 function vMas() {
   poner('Más', `<div class="rejilla">${[['notas', 'Notas', IC.nota], ['graficas', 'Gráficas', IC.grafica], ['cuestionarios', 'Cuestionarios', IC.test], ['medidas', 'Qué registro cada día', IC.medir], ['ajustes', 'Ajustes', IC.ajustes]].map(([h, n, i]) => `<a class="tesela" href="#/${h}">${i}<b>${n}</b></a>`).join('')}</div>`, { tab: 'mas' });
@@ -1555,6 +1580,10 @@ async function vAjustes() {
     a.download = 'diario-copia-' + iso(new Date()) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
 }
+
+// Un fallo inesperado se ve en pantalla, en vez de parecer que un botón no hace nada
+addEventListener('error', e => { if (e.message && !/ResizeObserver/.test(e.message)) aviso('Error: ' + e.message); });
+addEventListener('unhandledrejection', e => aviso('Error: ' + (e.reason?.message || e.reason)));
 
 /* ---------- arranque ---------- */
 async function iniciar() {

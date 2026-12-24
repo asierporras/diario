@@ -1,4 +1,4 @@
-# Estado técnico (para retomar el trabajo en otra conversación) · v1.6.0
+# Estado técnico (para retomar el trabajo en otra conversación) · v1.6.1
 
 **Regla absoluta:** el texto del usuario nunca se edita, corrige ni completa. `\r\n` incluido. Si no lo toca, no se reenvía (`_textoNuevo`). Ningún texto personal ni generado por IA en este repositorio ni en la app (es público).
 
@@ -27,4 +27,6 @@ Las del test original no llevan prefijo; las demás, id `q:<cuestionario>:<id>`.
 - Fotos: `meta.fotosSubidas` relaciona el nombre provisional (`local:`) con el archivo de Drive. `#fotos=<base64 JSON>` repara relaciones perdidas.
 - `refrescar()` no repinta si se está escribiendo (`ocupado()`).
 - Aspecto y hora de fin del día: `V` (localStorage, por aparato). Color de las escalas 0-10: `CIELO`.
+- Móvil de Asier: Android, Redmi 14C (gama de entrada, pantalla de 360 de ancho). Probar con toques (no solo con Intro) y con el procesador frenado ×6.
+- Crear algo cambia de pantalla al momento y guarda por detrás (`guardarYa`); ningún botón puede quedarse sin respuesta visible.
 - Probar siempre en 360×760, claro y oscuro, con servidor simulado, y comprobar que el texto queda idéntico, antes de publicar.

@@ -334,3 +334,7 @@ body.escribiendo .fhoja #panel{background:var(--bg)}
 @media (min-width:640px){.rejilla{grid-template-columns:repeat(3,1fr)}.mosaico{max-width:520px}}
 :root[data-tema=oscuro] .tesela.tema{background:hsl(var(--h) 32% 24%);color:hsl(var(--h) 60% 90%)}
 @media (prefers-color-scheme:dark){:root:not([data-tema=claro]) .tesela.tema{background:hsl(var(--h) 32% 24%);color:hsl(var(--h) 60% 90%)}}
+button.nuevo{width:100%;min-height:56px;border:2px dashed var(--n2);background:none;color:var(--acc);font:650 17px/1 var(--serif);border-radius:var(--r)}
+button:active,a.tesela:active,a.boton:active{transform:scale(.98);opacity:.85}
+.panelsel form.caja>b{font:700 20px/1.2 var(--serif)}
+.falta{margin:-4px 0 0;color:var(--warn);font-size:14px}
