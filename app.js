@@ -3,7 +3,7 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -24,7 +24,6 @@ const MEDIDAS = [
   {k:'sueno', n:'Sueño', col:true, on:true},
   {k:'trabajo', n:'Trabajo', col:true, on:true},
   {k:'estudio', n:'Estudio', on:true},
-  {k:'clase', n:'Clase', col:true, on:true},
   {k:'ejercicio', n:'Ejercicio'},
   {k:'movil', n:'Móvil'},
 ];
@@ -34,8 +33,11 @@ const TIPOS = {normal:'Entrada', test:'Test de interacciones', experimento:'Expe
 
 /* ---------- fechas ---------- */
 const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
-/** Día del diario: hasta las 6:00 cuenta como el día anterior */
-const diaDiario = (t = new Date()) => iso(new Date(t.getTime() - 6*3600e3));
+/** Día del diario: hasta la hora de corte (8:00 de serie, se cambia en Ajustes) cuenta como el día anterior */
+const diaDiario = (t = new Date()) => { const d = new Date(t); if (d.getHours() < +V.corte) d.setDate(d.getDate() - 1); return iso(d); };
+const palabras = t => (String(t || '').match(/\S+/g) || []).length;
+const palabrasDe = e => palabras(e.texto) + palabras(e.datos?.prediccion) + palabras(e.datos?.hechos);
+const nPal = n => n.toLocaleString('es-ES', { useGrouping: 'always' }) + (n === 1 ? ' palabra' : ' palabras');
 const fechaDe = s => { const [y,m,d] = String(s).split('-').map(Number); return new Date(y, m-1, d); };
 const tituloFecha = s => { if (!s) return 'Sin fecha'; const d = fechaDe(s); return LETRAS[d.getDay()] + ' ' + String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear(); };
 const fechaLarga = s => { const d = fechaDe(s); return DIAS[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()] + ' de ' + d.getFullYear(); };
@@ -77,7 +79,7 @@ const guardarCfg = () => localStorage.setItem('diario_cfg', JSON.stringify(cfg))
 const vivas = () => [...S.entradas.values()].filter(e => !e.borrado && TIPOS[e.tipo]);
 
 /* ---------- aspecto (solo de este dispositivo) ---------- */
-const V = (() => { const d = { tema: 'auto', letra: '16', tipo: 'sistema', aire: '1.4375', previa: '2', ubic: true }; try { return { ...d, ...JSON.parse(localStorage.getItem('diario_vista') || '{}') }; } catch { return d; } })();
+const V = (() => { const d = { tema: 'auto', letra: '16', tipo: 'sistema', aire: '1.4375', corte: '8', previa: '2', ubic: true }; try { return { ...d, ...JSON.parse(localStorage.getItem('diario_vista') || '{}') }; } catch { return d; } })();
 if (!V.v2) { V.v2 = true; V.letra = '16'; } // tamaño nuevo de serie, igual que en Simplenote
 const TIPOGRAFIAS = { sistema: ['Normal', 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'], serif: ['Con serifa (libro)', '"Noto Serif",Georgia,serif'], mono: ['Máquina de escribir', '"Droid Sans Mono",Consolas,monospace'], mano: ['Manuscrita', '"Dancing Script",cursive'] };
 function aplicarVista() {
@@ -524,7 +526,36 @@ function ligarSeguimiento(ta) {
   window.visualViewport?.addEventListener('resize', () => seguirCursor(ta));
 }
 
+/** Deshacer y rehacer del texto. Cada borrado grande o pausa al escribir es un paso */
+function montarHistorial(txt) {
+  const h = [{ v: txt.value, a: txt.value.length, b: txt.value.length }];
+  let i = 0, t = 0, clase = '', propio = false;
+  const bot = () => { $('#btnAtras').disabled = i === 0; $('#btnAdelante').disabled = i === h.length - 1; };
+  txt.addEventListener('input', () => {
+    if (propio) return;
+    const v = txt.value; if (v === h[i].v) return;
+    const dif = v.length - h[i].v.length, c = dif < 0 ? 'borra' : 'escribe', ahora = Date.now();
+    const paso = { v, a: txt.selectionStart, b: txt.selectionEnd };
+    const junta = i > 0 && i === h.length - 1 && c === clase && ahora - t < 1000 && Math.abs(dif) < 20 && Math.abs(v.length - h[i - 1].v.length) < 40;
+    h.length = i + 1;
+    if (junta) h[i] = paso; else { h.push(paso); i++; if (h.length > 300) { h.shift(); i--; } }
+    clase = c; t = ahora; bot();
+  });
+  const ir = n => {
+    if (i + n < 0 || i + n >= h.length) return;
+    i += n; clase = ''; propio = true;
+    txt.value = h[i].v; txt.focus({ preventScroll: true }); txt.setSelectionRange(h[i].a, h[i].b);
+    txt.dispatchEvent(new Event('input', { bubbles: true })); propio = false; bot();
+  };
+  // Sin quitar el foco al texto, para que no se cierre el teclado
+  for (const [id, n] of [['#btnAtras', -1], ['#btnAdelante', 1]]) { $(id).onpointerdown = $(id).onmousedown = ev => ev.preventDefault(); $(id).onclick = () => ir(n); }
+  bot();
+}
+
 function montarHoja(form, txt) {
+  montarHistorial(txt);
+  const cont = $('#nPal'), contar = () => { cont.textContent = nPal(palabras(txt.value)); };
+  txt.addEventListener('input', contar); contar();
   const panel = $('#panel');
   $('#btnGuardar').onclick = () => form.requestSubmit();
   $('#btnInfo').onclick = () => { panel.hidden = !panel.hidden; $('#btnInfo').setAttribute('aria-expanded', !panel.hidden); if (!panel.hidden) document.activeElement?.blur(); };
@@ -583,6 +614,7 @@ async function vEditor(tipo, id, fechaPedida) {
     <textarea id="txt" class="hoja" aria-label="Texto"></textarea>
     <div id="et">${et.html}</div>
     <div id="panel" hidden>
+      <p class="mute" id="nPal"></p>
       <label for="fecha">Fecha</label><div class="cabecera"><input type="date" id="fecha" value="${esc(e.fecha)}"><span class="mute peq" id="letra"></span></div>
       <label>Ubicación</label><div class="lugar" id="lugar"></div>
       ${extras}
@@ -630,7 +662,7 @@ async function vEditor(tipo, id, fechaPedida) {
       $$('[data-op]', box).forEach(x => x.setAttribute('aria-pressed', x.dataset.op === cur));
     });
   }
-  const pintarLetra = () => { const v = $('#fecha').value; $('#letra').textContent = v ? fechaLarga(v) : ''; $('#titulo').textContent = (existente ? 'Editar · ' : '') + tituloFecha(v); };
+  const pintarLetra = () => { const v = $('#fecha').value; $('#letra').textContent = v ? fechaLarga(v) : ''; $('#titulo').textContent = (existente && !hoja ? 'Editar · ' : '') + tituloFecha(v); };
   $('#fecha').addEventListener('input', () => { pintarLetra(); if ($('#fecha').value) reg.fecha($('#fecha').value); }); pintarLetra();
 
   // Lugar: solo se pide en entradas nuevas
@@ -740,6 +772,7 @@ function vEntrada(id) {
   const d = e.datos || {};
   poner(tituloFecha(e.fecha), `
     <div class="meta"><span>${esc(fechaLarga(e.fecha))}</span>${e.tipo !== 'normal' ? `<span class="tipo">${esc(TIPOS[e.tipo])}${e.estado === 'abierto' ? ' · abierto' : ''}</span>` : ''}
+      ${palabrasDe(e) ? `<span>${nPal(palabrasDe(e))}</span>` : ''}
       ${e.lugar || e.lat ? `<span>📍 ${esc(e.lugar || e.lat + ', ' + e.lon)}</span>` : ''}
       ${e.escrita_el ? `<span>Escrita el ${esc(fechaHora(e.escrita_el))}</span>` : ''}
       ${e.editado && e.editado !== e.creado && e.origen === 'app' ? `<span>Editada el ${esc(fechaHora(e.editado))}</span>` : ''}</div>
@@ -790,7 +823,7 @@ function vHistorial(q) {
         ...Object.values(e.datos?.respuestas || {}).map(a => a.type === 'text' ? a.value : '')].join(' '));
       return palabras.every(p => h.includes(p));
     });
-    $('#cuenta').textContent = res.length + (res.length === 1 ? ' entrada' : ' entradas');
+    $('#cuenta').textContent = res.length + (res.length === 1 ? ' entrada' : ' entradas') + ' · ' + nPal(res.reduce((a, e) => a + palabrasDe(e), 0));
     let mes = '', html = '';
     for (const e of res.slice(0, estado.limite)) {
       const m = e.fecha.slice(0, 7);
@@ -884,7 +917,7 @@ function vNota(id) {
   const et = campoEtiquetas(n.etiquetas);
   poner(existente ? tituloNota(n) : 'Nueva nota', `<form data-editando class="fhoja">
     <textarea id="txt" class="hoja" aria-label="Nota"></textarea><div id="et">${et.html}</div>
-    <div id="panel" hidden>${existente?.escrita_el ? `<p class="mute peq">Creada el ${esc(fechaHora(existente.escrita_el))}</p>` : ''}
+    <div id="panel" hidden><p class="mute" id="nPal"></p>${existente?.escrita_el ? `<p class="mute peq">Creada el ${esc(fechaHora(existente.escrita_el))}</p>` : ''}
     ${existente ? '<div class="fila" style="margin-top:10px"><button type="button" id="copiar">Copiar</button><button type="button" id="borrar" class="peligro">Borrar</button></div>' : ''}
     <button type="button" class="prim" id="cerrarPanel">Volver a escribir</button></div>
   </form>`, { atras: true, tab: 'notas', hoja: true });
@@ -913,6 +946,7 @@ function series() {
   const rs = [...registros().values()];
   const out = MEDIDAS.filter(m => medidaActiva(m) || rs.some(r => hay(r[m.k]))).map(m => ({ k: m.k, n: m.n + (m.esc ? '' : ' (h)'), max: m.esc ? 10 : null, dia: true }));
   out.push({ k: 'confianza', n: 'Confianza (experimentos)', max: 100, u: '', get: e => e.tipo === 'experimento' ? e.datos?.confianza : '' });
+  out.push({ k: 'palabras', n: 'Palabras escritas', max: null, suma: true, get: e => palabrasDe(e) || '' });
   const vistos = new Map();
   for (const e of vivas()) for (const [id, a] of Object.entries(e.datos?.respuestas || {})) if (a.type === 'scale') vistos.set(id, S.items.get(id)?.name || a.name);
   for (const [id, n] of vistos) out.push({ k: 't:' + id, n: 'Test · ' + n, max: 10, u: '', get: e => e.datos?.respuestas?.[id]?.value });
@@ -935,7 +969,7 @@ function vGraficas() {
       const v = e.v; if (v === '' || v === undefined || v === null || isNaN(+v)) continue;
       (porDia.get(e.fecha) || porDia.set(e.fecha, []).get(e.fecha)).push(+v);
     }
-    const pts = [...porDia.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([f, vs]) => ({ f, v: vs.reduce((a, b) => a + b, 0) / vs.length }));
+    const pts = [...porDia.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([f, vs]) => ({ f, v: vs.reduce((a, b) => a + b, 0) / (s.suma ? 1 : vs.length) }));
     if (!pts.length) { $('#g').innerHTML = '<p class="vacio">Sin datos en este periodo.</p>'; $('#sem').innerHTML = ''; return; }
     const W = 680, H = 260, L = 34, R = 10, T = 12, B = 28;
     const t0 = fechaDe(desde || pts[0].f).getTime(), t1 = Math.max(fechaDe(pts[pts.length - 1].f).getTime(), t0 + 864e5);
@@ -1013,6 +1047,7 @@ async function vAjustes() {
     <div class="card"><b>Aspecto</b>
       ${[['previa', 'Vista previa de las entradas', [['0', 'Solo título'], ['2', '2 líneas de texto'], ['5', '5 líneas de texto']]], ['tema', 'Tema', [['auto', 'Como el móvil'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]], ['letra', 'Tamaño de letra', [['14', '14 · Pequeña'], ['15', '15'], ['16', '16 · Normal'], ['17', '17'], ['18', '18 · Grande'], ['20', '20'], ['22', '22 · Muy grande']]], ['tipo', 'Tipografía', Object.entries(TIPOGRAFIAS).map(([k, t]) => [k, t[0]])], ['aire', 'Interlineado', [['1.25', 'Compacto'], ['1.4375', 'Normal'], ['1.65', 'Amplio'], ['1.9', 'Muy amplio']]]].map(([k, n, os]) => `<label class="op"><span>${n}</span><select data-vista="${k}">${os.map(([v, t]) => `<option value="${v}"${V[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
       <p class="texto muestra" aria-label="Muestra de la letra">Así se verá el texto de tus entradas al escribir y al leer. 0123456789</p>
+      <label class="op"><span>El día termina a las</span><select data-vista="corte">${[0,1,2,3,4,5,6,7,8,9,10].map(h => `<option value="${h}"${+V.corte === h ? ' selected' : ''}>${h}:00</option>`).join('')}</select></label>
       <label class="op"><span>Añadir la ubicación automáticamente</span><input type="checkbox" data-vista="ubic"${V.ubic ? ' checked' : ''}></label></div>
     <div class="card"><a href="#/medidas"><b>Qué registro cada día</b></a><p class="mute peq" style="margin:4px 0 0">Ánimo, dopamina, horas… y lo que significa cada número</p></div>
     <div class="card"><a href="#/items"><b>Ítems del test de interacciones</b></a></div>
