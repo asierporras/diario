@@ -1,4 +1,4 @@
-# Estado técnico (para retomar el trabajo en otra conversación) · v1.6.1
+# Estado técnico (para retomar el trabajo en otra conversación) · v1.7.0
 
 **Regla absoluta:** el texto del usuario nunca se edita, corrige ni completa. `\r\n` incluido. Si no lo toca, no se reenvía (`_textoNuevo`). Ningún texto personal ni generado por IA en este repositorio ni en la app (es público).
 
@@ -10,7 +10,7 @@ Objetivos, decisiones y pendientes (lo no técnico) están en el documento priva
 - El servidor admite campos nuevos dentro de `datos` (y en los Items) sin cambiar nada. Una columna nueva sí obliga a actualizar y volver a implementar el Apps Script.
 
 ## Filas de Entradas por `tipo` (`vivas()` solo devuelve entradas)
-- Entradas: `normal`, `test` (respuesta a un cuestionario: `datos.c` = cuestionario, `datos.nombre`, `datos.respuestas` con copia de nombre, tipo y descripción de cada pregunta al responder), `experimento`.
+- Entradas: `normal`, `test` (respuesta a un cuestionario: `datos.c` = cuestionario, `datos.nombre`, `datos.respuestas` con copia de nombre, tipo y descripción de cada pregunta al responder), `experimento` (`datos.prediccion`, `confianza`, `hechos`, `resultado`: `si`/`parte`/`no`, opcional).
 - `dia` (registro del día, id `dia-AAAA-MM-DD`) · `ajustes` (medidas activas y descripciones de escalas).
 - `tema`: `datos.nombre`, `h` (tono), `palabras` (última búsqueda).
 - `fragmento`: `texto` = copia exacta; `datos.entrada`, `ini`, `fin` (posición en el texto de la entrada), `temas` (ids). `ubicar()` lo vuelve a encontrar si la entrada cambió. Marcar nunca toca la fila de la entrada.
@@ -26,6 +26,8 @@ Las del test original no llevan prefijo; las demás, id `q:<cuestionario>:<id>`.
 - Cola: `revs` (en memoria) manda sobre lo que se descarga; se anota antes de escribir en disco. No llamar a `idbPut('cola')` directamente: usar `aCola`/`encolar`.
 - Fotos: `meta.fotosSubidas` relaciona el nombre provisional (`local:`) con el archivo de Drive. `#fotos=<base64 JSON>` repara relaciones perdidas.
 - `refrescar()` no repinta si se está escribiendo (`ocupado()`).
+- Comparar (`#/comparar/<medida>`): solo cuenta datos registrados y dice siempre cuántos días hay; aviso por debajo de `MIN_DIAS` (14); el cruce de dos datos pide 5 días altos y 5 bajos. No interpreta nada.
+- Compartir (`#/compartir`): texto tal cual (`comoTexto`), elegido por fechas y entrada a entrada; compartir, copiar o PDF (`print()` con `#hojaImprimir`). `localStorage.compartido` = último día.
 - Aspecto y hora de fin del día: `V` (localStorage, por aparato). Color de las escalas 0-10: `CIELO`.
 - Móvil de Asier: Android, Redmi 14C (gama de entrada, pantalla de 360 de ancho). Probar con toques (no solo con Intro) y con el procesador frenado ×6.
 - Crear algo cambia de pantalla al momento y guarda por detrás (`guardarYa`); ningún botón puede quedarse sin respuesta visible.
