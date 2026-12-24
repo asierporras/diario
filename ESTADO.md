@@ -1,4 +1,4 @@
-# Estado técnico (para retomar el trabajo en otra conversación) · v1.7.0
+# Estado técnico (para retomar el trabajo en otra conversación) · v1.8.0
 
 **Regla absoluta:** el texto del usuario nunca se edita, corrige ni completa. `\r\n` incluido. Si no lo toca, no se reenvía (`_textoNuevo`). Ningún texto personal ni generado por IA en este repositorio ni en la app (es público).
 
@@ -16,13 +16,14 @@ Objetivos, decisiones y pendientes (lo no técnico) están en el documento priva
 - `fragmento`: `texto` = copia exacta; `datos.entrada`, `ini`, `fin` (posición en el texto de la entrada), `temas` (ids). `ubicar()` lo vuelve a encontrar si la entrada cambió. Marcar nunca toca la fila de la entrada.
 - `lista`: `datos.nombre`, `desc`.
 - `idea`: `texto` = versión actual; `datos.lista`, `desde`, `v` (desde cuándo está la versión actual), `antes` [{texto, desde, hasta}], `fin` (desde cuándo ya no vale), `orden`.
+- `suceso`: `datos.nombre`. `vez`: `texto` = qué pasaba antes, `datos.suceso`, `datos.cuando` (hora local); `fecha` = día del diario. Sin rachas ni "días sin", a propósito.
 - `cuestionario`: id `cuestionario-<c>`; `datos.nombre`, `desc`, `activo`. El original es `test` y puede no tener fila.
 
 ## Items (preguntas)
 Las del test original no llevan prefijo; las demás, id `q:<cuestionario>:<id>`. Tipos: `scale`, `text`, `choice` (opciones por línea; las antiguas, por comas), `yesno`, `number` (`unit`).
 
 ## Otras cosas
-- Medidas del día: `MEDIDAS`. Con columna propia: animo, sueno, trabajo. El resto en `datos`. Retiradas de la interfaz, con datos antiguos en la hoja: satisfaccion, clase.
+- Medidas del día: `MEDIDAS` (numéricas: `NUMS`; `u` = unidad si no son horas). `datos.siento` = palabras separadas por comas (`SIENTO`; las propias, en `ajustes().palabras`). Con columna propia: animo, sueno, trabajo. El resto en `datos`. Retiradas de la interfaz, con datos antiguos en la hoja: satisfaccion, clase.
 - Cola: `revs` (en memoria) manda sobre lo que se descarga; se anota antes de escribir en disco. No llamar a `idbPut('cola')` directamente: usar `aCola`/`encolar`.
 - Fotos: `meta.fotosSubidas` relaciona el nombre provisional (`local:`) con el archivo de Drive. `#fotos=<base64 JSON>` repara relaciones perdidas.
 - `refrescar()` no repinta si se está escribiendo (`ocupado()`).

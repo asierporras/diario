@@ -385,3 +385,25 @@ h3{font:650 17px/1.25 var(--serif);margin:0 0 8px}
 #hojaImprimir{display:none}
 @media print{body>*{display:none!important}#hojaImprimir{display:block!important;white-space:pre-wrap;overflow-wrap:anywhere;font:12pt/1.5 Georgia,serif;color:#000}html,body{background:#fff!important}@page{margin:18mm}}
 .card>p:last-child{margin-bottom:0}
+
+/* ---- 1.8: palabras, sucesos, año ---- */
+.chip.sent{border-color:transparent;background:color-mix(in srgb,var(--c) 34%,var(--card));color:var(--ink)}
+button.chip.sent{min-height:38px;padding:4px 12px}
+.chip.sent[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-1px;font-weight:650;background:color-mix(in srgb,var(--c) 60%,var(--card));color:var(--ink)}
+.sentir summary{padding:10px 0;color:var(--acc);font-size:15px}
+.sentir p{margin:12px 0 0}
+.sentir .mia{margin-top:8px}
+.tresn.dos{grid-template-columns:1fr 1fr}
+.tlinea.neutra i.si{background:var(--n3)}
+.abrirv{display:flex;justify-content:space-between;width:100%;border:0;background:none;padding:0;min-height:32px;text-align:left}
+.anio{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 14px;margin:18px 0}
+.anio a{color:var(--ink);text-decoration:none}
+.anio small{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+.anio small::first-letter{text-transform:uppercase}
+.anio span{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.anio i{aspect-ratio:1;border-radius:3px;background:var(--line)}
+.anio i.x{visibility:hidden}
+.anio i.e{background:color-mix(in srgb,var(--mute) 55%,var(--card))}
+.anio i.n3{background:var(--n3)}
+@media (min-width:640px){.anio{grid-template-columns:repeat(4,1fr)}}
+.chips+.nums{margin-top:12px}

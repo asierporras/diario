@@ -3,7 +3,7 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -26,7 +26,21 @@ const MEDIDAS = [
   {k:'estudio', n:'Estudio', on:true},
   {k:'ejercicio', n:'Ejercicio'},
   {k:'movil', n:'Móvil'},
+  {k:'cortos', n:'Vídeos cortos', u:'min'},
+  {k:'siento', n:'Qué he sentido', pal:true, on:true},
 ];
+const NUMS = MEDIDAS.filter(m => !m.pal);
+const uni = m => m.esc ? '' : ' ' + (m.u || 'h'), uniP = m => m.esc ? '' : ' (' + (m.u || 'h') + ')';
+// Palabras para nombrar lo que se siente: agradables o no, con más o con menos energía. Se pueden añadir propias
+const SIENTO = [
+  ['Agradable, con energía', 9, ['alegría','ilusión','entusiasmo','orgullo','diversión','curiosidad','deseo','sorpresa','inspiración']],
+  ['Agradable, en calma', 7, ['calma','alivio','satisfacción','gratitud','ternura','cariño','confianza','conexión','esperanza']],
+  ['Desagradable, con energía', 2, ['ansiedad','miedo','rabia','frustración','irritación','impaciencia','agobio','envidia','celos','vergüenza','asco']],
+  ['Desagradable, con poca energía', 4, ['tristeza','soledad','decepción','culpa','inseguridad','desánimo','aburrimiento','apatía','vacío','nostalgia','resignación']],
+];
+const lasPalabras = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+const grupoDe = w => SIENTO.find(g => g[2].includes(w));
+const chipsSiento = v => `<div class="chips">${lasPalabras(v).map(w => `<span class="chip sent" style="--c:${CIELO[grupoDe(w)?.[1] ?? 5]}">${esc(w)}</span>`).join('')}</div>`;
 const MED = Object.fromEntries(MEDIDAS.map(m => [m.k, m]));
 const hay = v => v !== '' && v !== undefined && v !== null;
 const RESULTADOS = { si: 'se cumplió', parte: 'se cumplió en parte', no: 'no se cumplió' };
@@ -44,6 +58,7 @@ const IC = {
   ajustes: ic('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   enviar: ic('<path d="M12 15V4M8 7.500L12 3.500l4 4"/><path d="M6 11.500H5.500A1.500 1.500 0 0 0 4 13v6.500A1.500 1.500 0 0 0 5.500 21h13a1.500 1.500 0 0 0 1.500-1.500V13a1.500 1.500 0 0 0-1.500-1.500H18"/>'),
   balanza: ic('<path d="M4 20h16"/><path d="M6 20v-5M10 20v-9M14 20V5M18 20v-7"/><path d="M12 2.500h4"/>'),
+  suceso: ic('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>'),
   azar: ic('<path d="M4 7h3.500c5 0 4 10 9 10H20M4 17h3.500c1.700 0 2.700-1.200 3.500-2.700M13 9.500c.8-1.500 1.800-2.500 3.500-2.500H20"/><path d="M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/>'),
   ojo: ic('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>'),
 };
@@ -149,14 +164,28 @@ function montarRegistro(raiz, fecha, cambios = {}, alCambiar = () => {}) {
   const val = k => c[k] ?? base[k] ?? '';
   const pon = (k, v) => { if (v === (base[k] ?? '')) delete c[k]; else c[k] = v; alCambiar(); };
   const visibles = () => MEDIDAS.filter(m => medidaActiva(m) || hay(val(m.k)));
+  let abiertoP = false;
+  const pintarPal = () => {
+    const c = $('.sentir', raiz); if (!c) return; const sel = lasPalabras(val('siento')), mias = [...new Set([...(ajustes().palabras || []), ...sel])].filter(w => !grupoDe(w));
+    const ficha = (w, i) => `<button type="button" class="chip sent" data-pal="${esc(w)}" aria-pressed="${sel.includes(w)}" style="--c:${CIELO[i]}">${esc(w)}</button>`;
+    c.innerHTML = `<div class="cab"><span>${esc(MED.siento.n)}</span></div>${sel.length ? chipsSiento(sel.join(',')) : ''}
+      <details${abiertoP ? ' open' : ''}><summary>${sel.length ? 'Cambiar palabras' : 'Elegir palabras'}</summary>${SIENTO.map(([t, i, ws]) => `<p class="mute peq">${t}</p><div class="chips">${ws.map(w => ficha(w, i)).join('')}</div>`).join('')}
+      <p class="mute peq">Mis palabras</p>${mias.length ? `<div class="chips">${mias.map(w => ficha(w, 5)).join('')}</div>` : ''}<div class="fila mia"><input type="text" placeholder="Otra palabra" aria-label="Otra palabra" autocomplete="off" enterkeyhint="done"><button type="button" data-mia style="flex:none">Añadir</button></div></details>`;
+    $('details', c).addEventListener('toggle', ev => { abiertoP = ev.target.open; });
+  };
+  const masPal = () => { const i = $('.mia input', raiz), w = i.value.replace(/,/g, ' ').replace(/\s+/g, ' ').trim(); if (!w) { aviso('Escribe una palabra'); i.focus(); return; }
+    if (!grupoDe(w) && !(ajustes().palabras || []).includes(w)) guardarAjustes({ palabras: [...(ajustes().palabras || []), w] });
+    const sel = lasPalabras(val('siento')); if (!sel.includes(w)) pon('siento', [...sel, w].join(', ')); pintarPal(); };
+  raiz.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.closest('.mia')) { ev.preventDefault(); masPal(); } });
   const pintar = () => {
     base = regDia(fecha);
     raiz.innerHTML = visibles().filter(m => m.esc).map(m => `<div class="med" data-m="${m.k}"><div class="cab"><span>${esc(m.n)}</span><b></b></div>
         <div class="pasos" role="group" aria-label="${esc(m.n)}">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-v="${n}" style="--c:${CIELO[n]};--t:${n < 4 ? '#fff' : '#171b3a'}">${n}</button>`).join('')}</div>
         <div class="def" aria-live="polite"></div>
         <details class="toda"><summary>Ver toda la escala</summary>${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<div><b>${n}</b> ${esc(definicion(m.k, n))}</div>`).join('')}</details></div>`).join('')
-      + `<div class="horas">${visibles().filter(m => !m.esc).map(m => `<div><label for="h-${m.k}">${esc(m.n)} (h)</label><input id="h-${m.k}" data-h="${m.k}" type="number" inputmode="decimal" min="0" max="24" step="any" value="${esc(val(m.k))}"></div>`).join('')}</div>`;
-    $$('.med', raiz).forEach(marcar);
+      + (visibles().some(m => m.pal) ? '<div class="med sentir"></div>' : '')
+      + `<div class="horas">${visibles().filter(m => !m.esc && !m.pal).map(m => `<div><label for="h-${m.k}">${esc(m.n)}${uniP(m)}</label><input id="h-${m.k}" data-h="${m.k}" type="number" inputmode="decimal" min="0" max="${m.u === 'min' ? 1440 : 24}" step="any" value="${esc(val(m.k))}"></div>`).join('')}</div>`; pintarPal();
+    $$('.med[data-m]', raiz).forEach(marcar);
   };
   const marcar = box => {
     const k = box.dataset.m, v = val(k);
@@ -164,12 +193,15 @@ function montarRegistro(raiz, fecha, cambios = {}, alCambiar = () => {}) {
     $$('[data-v]', box).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
     $('.def', box).textContent = hay(v) ? definicion(k, v) : '';
   };
-  raiz.addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (!b) return; const box = b.closest('.med'), k = box.dataset.m; pon(k, val(k) === b.dataset.v ? '' : b.dataset.v); marcar(box); });
+  raiz.addEventListener('click', ev => {
+    const p = ev.target.closest('[data-pal]'); if (p) { const w = p.dataset.pal, sel = lasPalabras(val('siento')); pon('siento', (sel.includes(w) ? sel.filter(x => x !== w) : [...sel, w]).join(', ')); pintarPal(); return; }
+    if (ev.target.closest('[data-mia]')) { masPal(); return; }
+    const b = ev.target.closest('[data-v]'); if (!b) return; const box = b.closest('.med'), k = box.dataset.m; pon(k, val(k) === b.dataset.v ? '' : b.dataset.v); marcar(box); });
   raiz.addEventListener('input', ev => { const k = ev.target.dataset.h; if (k) pon(k, ev.target.value === '' ? '' : String(ev.target.value).replace(',', '.')); });
   pintar();
   return { cambios: () => ({ ...c }), fecha: f => { fecha = f; pintar(); }, limpio: () => { c = {}; pintar(); } };
 }
-const numerosHTML = r => { const l = MEDIDAS.filter(m => hay(r[m.k])); return l.length ? `<div class="nums">${l.map(m => `<div>${esc(m.n)}<b>${esc(r[m.k])}${m.esc ? '<small class="mute">/10</small>' : ' h'}</b>${m.esc ? `<small>${esc(definicion(m.k, r[m.k]))}</small>` : ''}</div>`).join('')}</div>` : ''; };
+const numerosHTML = r => { const l = NUMS.filter(m => hay(r[m.k])); return (hay(r.siento) ? chipsSiento(r.siento) : '') + (l.length ? `<div class="nums">${l.map(m => `<div>${esc(m.n)}<b>${esc(r[m.k])}${m.esc ? '<small class="mute">/10</small>' : uni(m)}</b>${m.esc ? `<small>${esc(definicion(m.k, r[m.k]))}</small>` : ''}</div>`).join('')}</div>` : ''); };
 const ordenadas = () => vivas().sort((a, b) => (b.fecha + b.creado).localeCompare(a.fecha + a.creado));
 
 /* ---------- aviso ---------- */
@@ -452,7 +484,7 @@ function comoTexto(e, sinDia = false) {
     for (const a of Object.values(e.datos?.respuestas || {})) l.push(a.name + ': ' + a.value + (a.type === 'scale' ? '/10' : a.unit ? ' ' + a.unit : ''));
   }
   if (e.texto) l.push('', e.texto);
-  const r = regDia(e.fecha), nums = MEDIDAS.filter(m => hay(r[m.k])).map(m => m.n + ' ' + r[m.k] + (m.esc ? '/10' : ' h'));
+  const r = regDia(e.fecha), nums = MEDIDAS.filter(m => hay(r[m.k])).map(m => m.pal ? m.n + ': ' + r[m.k] : m.n + ' ' + r[m.k] + (m.esc ? '/10' : uni(m)));
   if (nums.length && !sinDia) l.push('', nums.join(' · '));
   if ((e.etiquetas || []).length) l.push('Etiquetas: ' + e.etiquetas.join(', '));
   if (e.lugar) l.push('Lugar: ' + e.lugar);
@@ -485,7 +517,7 @@ function navegar() {
     : a === 'escribir' ? () => vEditor(q.get('tipo') || 'normal', b, q.get('fecha'), q.get('c') || 'test')
     : a === 'entrada' ? () => vEntrada(b, q.get('f'))
     : a === 'historial' ? () => vHistorial(q)
-    : a === 'calendario' ? () => vCalendario(b)
+    : a === 'calendario' ? () => /^\d{4}$/.test(b || '') ? vAnio(b) : vCalendario(b)
     : a === 'dia' ? () => vDia(b)
     : a === 'notas' ? () => vNotas()
     : a === 'nota' ? () => vNota(b)
@@ -498,6 +530,8 @@ function navegar() {
     : a === 'listas' ? () => vListas()
     : a === 'lista' ? () => vLista(b)
     : a === 'mas' ? () => vMas()
+    : a === 'sucesos' ? () => vSucesos()
+    : a === 'suceso' ? () => vSuceso(b)
     : a === 'comparar' ? () => vComparar(b)
     : a === 'compartir' ? () => vCompartir()
     : a === 'medidas' ? () => vMedidas()
@@ -999,7 +1033,7 @@ function vCuestionarios() {
   $('#nc').onclick = async () => { const v = await pedirNombre('Nuevo cuestionario', 'Nombre del cuestionario'); if (!v) return; const id = rid(); guardarYa({ ...filaVacia('cuestionario-' + id, 'cuestionario', diaDiario()), datos: { nombre: v, desc: '', activo: true } }); location.hash = '#/items/' + id; };
 }
 function vMas() {
-  poner('Más', `<div class="rejilla">${[['compartir', 'Compartir', IC.enviar], ['comparar', 'Comparar', IC.balanza], ['graficas', 'Gráficas', IC.grafica], ['notas', 'Notas', IC.nota], ['cuestionarios', 'Cuestionarios', IC.test], ['medidas', 'Qué registro cada día', IC.medir], ['ajustes', 'Ajustes', IC.ajustes]].map(([h, n, i]) => `<a class="tesela" href="#/${h}">${i}<b>${n}</b></a>`).join('')}</div>`, { tab: 'mas' });
+  poner('Más', `<div class="rejilla">${[['compartir', 'Compartir', IC.enviar], ['comparar', 'Comparar', IC.balanza], ['graficas', 'Gráficas', IC.grafica], ['sucesos', 'Sucesos', IC.suceso], ['notas', 'Notas', IC.nota], ['cuestionarios', 'Cuestionarios', IC.test], ['medidas', 'Qué registro cada día', IC.medir], ['ajustes', 'Ajustes', IC.ajustes]].map(([h, n, i]) => `<a class="tesela" href="#/${h}">${i}<b>${n}</b></a>`).join('')}</div>`, { tab: 'mas' });
 }
 
 /* ---- Editor de entradas ---- */
@@ -1380,12 +1414,12 @@ function vCalendario(mes) {
   const hoy = diaDiario(), m = /^\d{4}-\d{2}$/.test(mes || '') ? mes : hoy.slice(0, 7);
   const [y, mm] = m.split('-').map(Number), otro = n => iso(new Date(y, mm - 1 + n, 1)).slice(0, 7);
   const rs = registros(), con = new Set(vivas().map(e => e.fecha));
-  const ops = MEDIDAS.filter(x => medidaActiva(x) || [...rs.values()].some(r => hay(r[x.k])));
+  const ops = NUMS.filter(x => medidaActiva(x) || [...rs.values()].some(r => hay(r[x.k])));
   let k = sessionStorage.getItem('cal_k') || 'animo'; if (!ops.some(o => o.k === k)) k = ops[0]?.k;
   poner('Calendario', `<div class="mesnav"><button id="ant" aria-label="Mes anterior">‹</button><b>${MESES[mm - 1]} ${y}</b><button id="sig" aria-label="Mes siguiente"${m >= hoy.slice(0, 7) ? ' disabled' : ''}>›</button></div>
-    ${ops.length ? `<select id="calk" aria-label="Dato que se ve en cada día">${ops.map(o => `<option value="${o.k}"${o.k === k ? ' selected' : ''}>${esc(o.n)}${o.esc ? '' : ' (h)'}</option>`).join('')}</select>` : ''}
+    ${ops.length ? `<select id="calk" aria-label="Dato que se ve en cada día">${ops.map(o => `<option value="${o.k}"${o.k === k ? ' selected' : ''}>${esc(o.n)}${uniP(o)}</option>`).join('')}</select>` : ''}
     <div class="cal" id="cal"></div><p class="cuenta"><b>${diasEscritos(m).size}</b> días escritos este mes <span class="mute">${nNum(diasEscritos().size)} en total</span></p><p class="mute peq">Toca un día para registrar sus datos o ver lo que escribiste. El punto indica que hay una entrada.</p>
-    ${m !== hoy.slice(0, 7) ? '<button id="hoyb">Ir a este mes</button>' : ''}`, { tab: 'calendario' });
+    <div class="fila">${m !== hoy.slice(0, 7) ? '<button id="hoyb">Ir a este mes</button>' : ''}<a class="boton" href="#/calendario/${y}">Ver el año</a></div>`, { tab: 'calendario' });
   const pintar = () => {
     const nd = new Date(y, mm, 0).getDate(), hueco = (new Date(y, mm - 1, 1).getDay() + 6) % 7, med = MED[k];
     const max = med?.esc ? 10 : Math.max(1, ...[...rs.values()].map(r => +(r[k] || 0)));
@@ -1422,7 +1456,7 @@ function vDia(f) {
 function vMedidas() {
   const abiertas = new Set();
   poner('Qué registro cada día', '<p class="mute peq">Activa lo que quieras apuntar. En las escalas puedes cambiar lo que significa cada número: cuanto más concreto, menos cambia tu criterio con el tiempo.</p><div id="ms"></div>', { atras: true, tab: 'mas' });
-  const pintar = () => { $('#ms').innerHTML = MEDIDAS.map(m => `<div class="card" data-m="${m.k}"><label class="op"><span>${esc(m.n)}${m.esc ? '' : ' (h)'}</span><input type="checkbox" data-on${medidaActiva(m) ? ' checked' : ''}></label>
+  const pintar = () => { $('#ms').innerHTML = MEDIDAS.map(m => `<div class="card" data-m="${m.k}"><label class="op"><span>${esc(m.n)}${m.pal ? '' : uniP(m)}</span><input type="checkbox" data-on${medidaActiva(m) ? ' checked' : ''}></label>
     ${m.esc ? `<details class="toda"${abiertas.has(m.k) ? ' open' : ''}><summary>Qué significa cada número</summary>${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<div class="anc"><b>${n}</b><textarea rows="2" data-a="${n}" aria-label="${esc(m.n)} ${n}">${esc(definicion(m.k, n))}</textarea></div>`).join('')}</details>` : ''}</div>`).join(''); };
   pintar();
   $('#ms').addEventListener('change', ev => {
@@ -1476,13 +1510,20 @@ function vNota(id) {
 /* ---- Gráficas ---- */
 function series() {
   const rs = [...registros().values()];
-  const out = MEDIDAS.filter(m => medidaActiva(m) || rs.some(r => hay(r[m.k]))).map(m => ({ k: m.k, n: m.n + (m.esc ? '' : ' (h)'), max: m.esc ? 10 : null, dia: true }));
+  const out = NUMS.filter(m => medidaActiva(m) || rs.some(r => hay(r[m.k]))).map(m => ({ k: m.k, n: m.n + uniP(m), max: m.esc ? 10 : null, dia: true }));
   out.push({ k: 'confianza', n: 'Confianza (experimentos)', max: 100, u: '', get: e => e.tipo === 'experimento' ? e.datos?.confianza : '' });
   out.push({ k: 'palabras', n: 'Palabras escritas', max: null, suma: true, get: e => palabrasDe(e) || '' });
   const vistos = new Map();
   for (const e of vivas()) for (const [id, a] of Object.entries(e.datos?.respuestas || {})) if (['scale', 'number', 'yesno'].includes(a.type)) vistos.set(id, { t: a.type, n: nombreTipo(e) + ' · ' + (S.items.get(id)?.name || a.name) + (a.type === 'yesno' ? ' (1 = sí)' : a.unit ? ' (' + a.unit + ')' : '') });
   for (const [id, x] of vistos) out.push({ k: 't:' + id, n: x.n, max: x.t === 'scale' ? 10 : x.t === 'yesno' ? 1 : null, u: '', get: e => { const a = e.datos?.respuestas?.[id]; return a?.type === 'yesno' ? (a.value === 'Sí' ? 1 : 0) : a?.value; } });
   return out;
+}
+/** Palabras elegidas en los últimos 90 días */
+function resumenSiento() {
+  const desde = masDias(diaDiario(), -89), c = new Map(); let n = 0;
+  for (const [f, r] of registros()) if (f >= desde && hay(r.siento)) { n++; for (const w of new Set(lasPalabras(r.siento))) c.set(w, (c.get(w) || 0) + 1); }
+  if (!n) return ''; const l = [...c].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).slice(0, 10), mx = l[0][1];
+  return `<div class="card"><h3>Lo que más he sentido</h3><div class="dosb">${l.map(([w, x]) => `<div><span>${esc(w)}</span><i><em style="width:${x / mx * 100}%;background:${CIELO[grupoDe(w)?.[1] ?? 5]}"></em></i><b>${x}</b><small></small></div>`).join('')}</div><p class="mute peq">Días con cada palabra en los últimos 90, de ${diasTxt(n)} con alguna.</p></div>`;
 }
 /** Lo que se esperaba frente a lo que pasó, con los experimentos que tienen resultado */
 function resumenExp() {
@@ -1495,7 +1536,7 @@ function vGraficas() {
   const st = { k: sessionStorage.getItem('graf_k') || 'animo', r: sessionStorage.getItem('graf_r') || '90' };
   poner('Gráficas', `<select id="serie" aria-label="Dato">${ss.map(s => `<option value="${esc(s.k)}"${s.k === st.k ? ' selected' : ''}>${esc(s.n)}</option>`).join('')}</select>
     <div class="chips" id="rango" style="margin:8px 0 12px">${[['30', '30 días'], ['90', '3 meses'], ['365', '1 año'], ['0', 'Todo']].map(([k, n]) => `<button class="chip" data-r="${k}" aria-pressed="${st.r === k}">${n}</button>`).join('')}</div>
-    <div class="card" id="g"></div><div class="card" id="sem"></div>${resumenExp()}`, { atras: true, tab: 'mas' });
+    <div class="card" id="g"></div><div class="card" id="sem"></div>${resumenSiento()}${resumenExp()}`, { atras: true, tab: 'mas' });
   const pintar = () => {
     sessionStorage.setItem('graf_k', st.k); sessionStorage.setItem('graf_r', st.r);
     const s = ss.find(x => x.k === st.k) || ss[0];
@@ -1547,35 +1588,50 @@ function subidas(l, v) {
   return out;
 }
 function vComparar(kPedida) {
-  const ops = MEDIDAS.filter(m => serieDia(m.k).length);
+  const ops = NUMS.filter(m => serieDia(m.k).length);
   if (!ops.length) { poner('Comparar', '<p class="vacio">Aún no hay días registrados. Marca tu ánimo en Escribir para empezar.</p>', { atras: true, tab: 'mas' }); return; }
   let k = ops.some(o => o.k === kPedida) ? kPedida : (ops.some(o => o.k === 'animo') ? 'animo' : ops[0].k), con = sessionStorage.getItem('comp_con') || '';
-  poner('Comparar', `<select id="ck1" aria-label="Dato">${ops.map(o => `<option value="${o.k}"${o.k === k ? ' selected' : ''}>${esc(o.n)}${o.esc ? '' : ' (h)'}</option>`).join('')}</select><div id="co"></div>`, { atras: true, tab: 'mas' });
+  poner('Comparar', `<select id="ck1" aria-label="Dato">${ops.map(o => `<option value="${o.k}"${o.k === k ? ' selected' : ''}>${esc(o.n)}${uniP(o)}</option>`).join('')}</select><div id="co"></div>`, { atras: true, tab: 'mas' });
   const pintar = () => {
     const m = MED[k], l = serieDia(k), u = l[l.length - 1], hoy = diaDiario(), otros = l.slice(0, -1);
     const mas = otros.filter(p => p.v > u.v).length, igual = otros.filter(p => p.v === u.v).length, menos = otros.length - mas - igual;
-    const max = m.esc ? 10 : Math.max(1, ...l.map(p => p.v)), uni = m.esc ? '' : ' h', cuando = u.f === hoy ? 'Hoy' : 'Último día registrado, ' + tituloFecha(u.f);
+    const max = m.esc ? 10 : Math.max(1, ...l.map(p => p.v)), un = uni(m), cuando = u.f === hoy ? 'Hoy' : 'Último día registrado, ' + tituloFecha(u.f);
     const cubos = Array.from({ length: 11 }, (_, i) => l.filter(p => Math.round(p.v / max * 10) === i).length), alto = Math.max(...cubos), cu = Math.round(u.v / max * 10);
     const ult = l.filter(p => diasEntre(p.f, hoy) < 30), ant = l.filter(p => { const d = diasEntre(p.f, hoy); return d >= 30 && d < 60; });
     const ss = m.esc && k !== 'estres' && u.v <= medianaDe(l) ? subidas(otros, u.v) : []; // solo tiene sentido en días bajos
-    const ord = ss.map(x => x.dias).sort((a, b) => a - b), pares = ops.filter(o => o.k !== k); if (!pares.some(o => o.k === con)) con = pares[0]?.k || '';
+    const ord = ss.map(x => x.dias).sort((a, b) => a - b), pares = ops.filter(o => o.k !== k), extra = grupos(), todos = [...pares.map(o => o.k), ...extra.flatMap(g => g[1].map(o => o[0]))]; if (!todos.includes(con)) con = todos[0] || '';
     $('#co').innerHTML = `
       ${l.length < MIN_DIAS ? `<p class="avisoDatos">Hay ${diasTxt(l.length)} con este dato. Con menos de ${MIN_DIAS}, lo que sale aquí puede cambiar mucho.</p>` : ''}
-      <section class="card comp"><p class="mute peq" style="margin:0">${cuando}</p><p class="gordo"><b style="${cielo(u.v / max * 10)}">${dec(u.v)}${uni}</b>${m.esc ? `<span>${esc(definicion(k, u.v))}</span>` : ''}</p>
+      <section class="card comp"><p class="mute peq" style="margin:0">${cuando}</p><p class="gordo"><b style="${cielo(u.v / max * 10)}">${dec(u.v)}${un}</b>${m.esc ? `<span>${esc(definicion(k, u.v))}</span>` : ''}</p>
         <div class="hist" role="img" aria-label="Días con cada número">${cubos.map((n, i) => `<div${i === cu ? ' class="yo"' : ''}><small>${n || ''}</small><i style="height:${n ? Math.max(6, n / alto * 92) : 2}px;background:${n ? CIELO[i] : 'var(--line)'}"></i><span>${m.esc ? i : i % 5 ? '' : dec(max * i / 10)}</span></div>`).join('')}</div>
         ${otros.length ? `<div class="tresn"><div><b>${mas}</b>más alto</div><div><b>${igual}</b>igual</div><div><b>${menos}</b>más bajo</div></div><p class="mute peq">Tus otros ${diasTxt(otros.length)} registrados, comparados con ${u.f === hoy ? 'hoy' : 'ese día'}.</p>` : ''}</section>
       ${ss.length ? `<section class="card"><h3>Otras veces en ${dec(u.v)} o menos</h3><p class="linea">${ord.length > 1 ? `Las ${ord.length} veces llegó después un número más alto. Lo normal fue a los <b>${diasTxt(Math.round(medianaDe(ord.map(v => ({ v })))))}</b>; la vez que más tardó, a los <b>${diasTxt(ord[ord.length - 1])}</b>.` : 'Pasó una vez, y después llegó un número más alto.'}</p>
         ${ss.slice(-4).reverse().map(x => `<a class="paso" href="#/dia/${x.desde}"><span>${esc(tituloFecha(x.desde))}</span><span class="mute">${dec(x.a)}, ${diasTxt(x.dias)} después</span></a>`).join('')}<p class="mute peq">Se cuenta hasta el siguiente día registrado, así que pudo ser antes.</p></section>` : ''}
       ${ult.length && ant.length ? `<section class="card"><h3>Últimos 30 días y los 30 anteriores</h3><div class="dosb">${[['Anteriores', ant], ['Últimos', ult]].map(([n, x]) => `<div><span>${n}</span><i><em style="width:${mediaDe(x) / max * 100}%;${cielo(mediaDe(x) / max * 10)}"></em></i><b>${dec(mediaDe(x))}</b><small class="mute">${diasTxt(x.length)}</small></div>`).join('')}</div></section>` : ''}
-      ${pares.length ? `<section class="card"><h3>${esc(nombreMed(k))} según otro dato</h3><select id="ck2" aria-label="Comparar con">${pares.map(o => `<option value="${o.k}"${o.k === con ? ' selected' : ''}>${esc(o.n)}${o.esc ? '' : ' (h)'}</option>`).join('')}</select><div id="cr"></div></section>` : ''}`;
-    if (pares.length) { cruce(max); $('#ck2').onchange = ev => { con = ev.target.value; sessionStorage.setItem('comp_con', con); cruce(max); }; }
+      ${todos.length ? `<section class="card"><h3>${esc(nombreMed(k))} según otra cosa</h3><select id="ck2" aria-label="Comparar con">${pares.length ? `<optgroup label="Datos del día">${pares.map(o => `<option value="${o.k}"${o.k === con ? ' selected' : ''}>${esc(o.n)}${uniP(o)}</option>`).join('')}</optgroup>` : ''}${extra.map(([t, os]) => `<optgroup label="${t}">${os.map(([v, n]) => `<option value="${esc(v)}"${v === con ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}</select><div id="cr"></div></section>` : ''}`;
+    if (todos.length) { cruce(max); $('#ck2').onchange = ev => { con = ev.target.value; sessionStorage.setItem('comp_con', con); cruce(max); }; }
   };
+  // Etiquetas, palabras y sucesos que ya tienen algún día con el dato elegido
+  const conDato = () => [...registros()].filter(([, r]) => hay(r[k]) && !isNaN(+r[k]));
+  const diasCon = v => { const id = v.slice(2);
+    if (v[0] === 'e') return new Set(vivas().filter(e => (e.etiquetas || []).includes(id)).map(e => e.fecha));
+    if (v[0] === 'p') return new Set([...registros()].filter(([, r]) => lasPalabras(r.siento).includes(id)).map(([f]) => f));
+    return new Set(vecesDe(id).map(x => x.fecha)); };
+  const grupos = () => { const fs = new Set(conDato().map(([f]) => f)), si = v => [...diasCon(v)].some(f => fs.has(f));
+    return [['Etiquetas', etiquetasUsadas().map(t => ['e:' + t, t])], ['Lo que he sentido', [...new Set([...registros().values()].flatMap(r => lasPalabras(r.siento)))].sort().map(w => ['p:' + w, w])], ['Sucesos', sucesos().map(x => ['s:' + x.id, x.datos.nombre])]].map(([t, l]) => [t, l.filter(([v]) => si(v))]).filter(([, l]) => l.length); };
+  const barras = (l, max, pie) => `<div class="dosb" style="margin-top:12px">${l.map(([n, x]) => `<div><span>${esc(n)}</span><i><em style="width:${mediaDe(x) / max * 100}%;${cielo(mediaDe(x) / max * 10)}"></em></i><b>${dec(mediaDe(x))}</b><small class="mute">${diasTxt(x.length)}</small></div>`).join('')}</div><p class="mute peq">${pie} Que vayan juntos no dice cuál causa cuál.</p>`;
   const cruce = max => {
-    const rs = [...registros().values()].filter(r => hay(r[k]) && hay(r[con]) && !isNaN(+r[k]) && !isNaN(+r[con])).map(r => ({ v: +r[k], x: +r[con] }));
-    const med = rs.length ? medianaDe(rs.map(r => ({ v: r.x }))) : 0, a = rs.filter(r => r.x > med), b = rs.filter(r => r.x <= med), uc = MED[con].esc ? '' : ' h';
+    const nk = esc(nombreMed(k).toLowerCase());
+    if (con[1] === ':') {
+      const ds = diasCon(con), l = conDato().map(([f, r]) => ({ f, v: +r[k] })), a = l.filter(p => ds.has(p.f)), b = l.filter(p => !ds.has(p.f)), n = con[0] === 's' ? S.entradas.get(con.slice(2)).datos.nombre : con.slice(2);
+      $('#cr').innerHTML = a.length < 5 || b.length < 5 ? `<p class="mute peq">Hay ${diasTxt(a.length)} con «${esc(n)}» y ${b.length} sin ello. Hacen falta al menos 5 de cada para compararlos.</p>` : barras([[`Con «${n}»`, a], ['Los demás días', b]], max, `Media de ${nk}.`);
+      return;
+    }
+    const rs = conDato().map(([, r]) => r).filter(r => hay(r[con]) && !isNaN(+r[con])).map(r => ({ v: +r[k], x: +r[con] }));
+    const med = rs.length ? medianaDe(rs.map(r => ({ v: r.x }))) : 0, a = rs.filter(r => r.x > med), b = rs.filter(r => r.x <= med), uc = uni(MED[con]);
     $('#cr').innerHTML = a.length < 5 || b.length < 5
       ? `<p class="mute peq">Hay ${diasTxt(rs.length)} con los dos datos y hacen falta al menos 5 altos y 5 bajos para compararlos.</p>`
-      : `<div class="dosb" style="margin-top:12px">${[[`${dec(med)}${uc} o menos`, b], [`Más de ${dec(med)}${uc}`, a]].map(([n, x]) => `<div><span>${n}</span><i><em style="width:${mediaDe(x) / max * 100}%;${cielo(mediaDe(x) / max * 10)}"></em></i><b>${dec(mediaDe(x))}</b><small class="mute">${diasTxt(x.length)}</small></div>`).join('')}</div><p class="mute peq">Media de ${esc(nombreMed(k).toLowerCase())} con ${esc(nombreMed(con).toLowerCase())} bajo y alto. Que vayan juntos no dice cuál causa cuál.</p>`;
+      : barras([[`${dec(med)}${uc} o menos`, b], [`Más de ${dec(med)}${uc}`, a]], max, `Media de ${nk} con ${esc(nombreMed(con).toLowerCase())} bajo y alto.`);
   };
   $('#ck1').onchange = ev => { k = ev.target.value; history.replaceState(null, '', '#/comparar/' + k); pintar(); };
   pintar();
@@ -1583,12 +1639,12 @@ function vComparar(kPedida) {
 
 /* ---- Compartir con quien yo quiera (texto tal cual, elegido por el usuario) ---- */
 function vCompartir() {
-  const hoy = diaDiario(), ult = localStorage.getItem('compartido') || '', P = { entradas: true, dias: true, tests: true, exps: true, listas: false };
+  const hoy = diaDiario(), ult = localStorage.getItem('compartido') || '', P = { entradas: true, dias: true, tests: true, exps: true, listas: false, sucesos: false };
   const st = { desde: ult || masDias(hoy, -7), hasta: hoy, fuera: new Set(), temas: new Set() };
   poner('Compartir', `<p class="mute" style="margin-top:0">Reúne lo que elijas para tu psicóloga, para Claude o para ti. Va escrito tal cual lo escribiste.</p>
     <div class="chips" id="cp">${[...(ult ? [[ult, 'Desde la última vez']] : []), [masDias(hoy, -7), '7 días'], [masDias(hoy, -14), '14 días'], [masDias(hoy, -30), '30 días']].map(([f, n]) => `<button class="chip" data-d="${f}">${n}</button>`).join('')}</div>
     <div class="fila" style="margin-top:10px"><div><label for="cd1" style="margin-top:0">Desde</label><input type="date" id="cd1" max="${hoy}"></div><div><label for="cd2" style="margin-top:0">Hasta</label><input type="date" id="cd2" max="${hoy}"></div></div>
-    <div class="card" id="cq" style="margin-top:12px">${[['entradas', 'Entradas'], ['dias', 'Registro de cada día'], ['tests', 'Cuestionarios'], ['exps', 'Experimentos'], ['listas', 'Mis listas, con lo que ha cambiado']].map(([q, n]) => `<label class="op"><span>${n}</span><input type="checkbox" data-q="${q}"${P[q] ? ' checked' : ''}></label>`).join('')}
+    <div class="card" id="cq" style="margin-top:12px">${[['entradas', 'Entradas'], ['dias', 'Registro de cada día'], ['tests', 'Cuestionarios'], ['exps', 'Experimentos'], ['listas', 'Mis listas, con lo que ha cambiado'], ...(sucesos().length ? [['sucesos', 'Sucesos']] : [])].map(([q, n]) => `<label class="op"><span>${n}</span><input type="checkbox" data-q="${q}"${P[q] ? ' checked' : ''}></label>`).join('')}
       ${temas().length ? `<p class="mute peq" style="margin:10px 0 0">Fragmentos de estos temas, de cualquier fecha</p><div class="chips" id="ct">${temas().map(t => `<button type="button" class="chip tm" style="--h:${+t.datos.h || 0}" aria-pressed="false" data-t="${esc(t.id)}">${esc(t.datos.nombre)}</button>`).join('')}</div>` : ''}</div>
     <h2>Qué va dentro</h2><p class="mute peq">Quita lo que no quieras enseñar.</p><div id="cl"></div>
     <details class="card"><summary>Ver el texto completo</summary><p class="texto" id="cv"></p></details>
@@ -1597,13 +1653,14 @@ function vCompartir() {
   const elegibles = () => vivas().filter(e => en(e.fecha) && (e.tipo === 'normal' ? P.entradas && e.texto : e.tipo === 'test' ? P.tests : P.exps)).sort((a, b) => (a.fecha + a.creado).localeCompare(b.fecha + b.creado));
   const texto = () => {
     const l = [corta(st.desde) + ' – ' + corta(st.hasta)], rs = registros();
-    if (P.dias) { const d = [...rs].filter(([f, r]) => en(f) && MEDIDAS.some(m => hay(r[m.k]))).sort((a, b) => a[0].localeCompare(b[0])); if (d.length) l.push('REGISTRO DE CADA DÍA\n' + d.map(([f, r]) => tituloFecha(f) + ': ' + MEDIDAS.filter(m => hay(r[m.k])).map(m => nombreMed(m.k) + ' ' + r[m.k] + (m.esc ? '/10' : ' h')).join(', ')).join('\n')); }
+    if (P.dias) { const d = [...rs].filter(([f, r]) => en(f) && MEDIDAS.some(m => hay(r[m.k]))).sort((a, b) => a[0].localeCompare(b[0])); if (d.length) l.push('REGISTRO DE CADA DÍA\n' + d.map(([f, r]) => tituloFecha(f) + ': ' + MEDIDAS.filter(m => hay(r[m.k])).map(m => m.pal ? 'He sentido ' + r[m.k] : nombreMed(m.k) + ' ' + r[m.k] + (m.esc ? '/10' : uni(m))).join('; ')).join('\n')); }
     for (const e of elegibles()) if (!st.fuera.has(e.id)) l.push(comoTexto(e, true));
     for (const t of temas()) if (st.temas.has(t.id)) { const fs = fragmentosTema(t.id).reverse(); if (fs.length) l.push('TEMA: ' + t.datos.nombre + '\n\n' + fs.map(f => tituloFecha(entradaDe(f).fecha) + '\n' + f.texto).join('\n\n')); }
     if (P.listas) for (const x of listas()) {
       const is = ideasDe(x.id); if (!is.length) continue;
       l.push('LISTA: ' + x.datos.nombre + '\n\n' + is.filter(i => !i.datos.fin || en(i.datos.fin)).map(i => '- ' + i.texto + (i.datos.fin ? `\n  (ya no es así desde el ${corta(i.datos.fin)})` : `\n  (desde el ${corta(i.datos.desde)})`) + (i.datos.antes || []).filter(a => en(a.hasta)).map(a => `\n  Antes, hasta el ${corta(a.hasta)}: ${a.texto}`).join('')).join('\n'));
     }
+    if (P.sucesos) for (const x of sucesos()) { const vs = vecesDe(x.id).filter(v => en(v.fecha)).reverse(); if (vs.length) l.push('SUCESO: ' + x.datos.nombre + ' (' + vecesTxt(vs.length) + ')\n\n' + vs.map(v => tituloFecha(v.datos.cuando.slice(0, 10)) + ' ' + v.datos.cuando.slice(11) + (v.texto ? '\n' + v.texto : '')).join('\n\n')); }
     return l.join('\n\n———\n\n');
   };
   const pintar = () => {
@@ -1628,6 +1685,78 @@ function vCompartir() {
   $('#c2').onclick = async () => { await copiarTexto(texto()); hecho(); };
   $('#c3').onclick = () => { let h = $('#hojaImprimir'); if (!h) { h = document.createElement('div'); h.id = 'hojaImprimir'; document.body.appendChild(h); } h.textContent = texto(); hecho(); print(); };
   pintar();
+}
+
+/* ---- Sucesos: algo que pasa de vez en cuando ----
+   Cuenta cuántas veces y en qué contexto. A propósito no hay rachas ni "días sin": una vez más no borra nada. */
+const sucesos = () => deTipo('suceso').sort(porNombre);
+const vecesDe = id => deTipo('vez').filter(v => v.datos.suceso === id).sort((a, b) => b.datos.cuando.localeCompare(a.datos.cuando));
+const horaLocal = (d = new Date()) => iso(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+const FRANJAS = [['Madrugada', 0, 7], ['Mañana', 7, 13], ['Tarde', 13, 20], ['Noche', 20, 24]];
+const vecesTxt = n => n + (n === 1 ? ' vez' : ' veces');
+function vSucesos() {
+  const hoy = diaDiario();
+  poner('Sucesos', `<button class="nuevo" id="ns">＋ Nuevo suceso</button><p class="mute peq">Para contar cosas que pasan de vez en cuando y ver en qué momentos.</p>
+    ${sucesos().map(s => { const vs = vecesDe(s.id), n = vs.filter(v => diasEntre(v.fecha, hoy) < 30).length; return `<a class="card ent" href="#/suceso/${esc(s.id)}"><div class="t"><b>${esc(s.datos.nombre)}</b><span class="mute">›</span></div><p>${vs.length ? `${vecesTxt(n)} en los últimos 30 días` : 'Sin apuntar todavía'}</p></a>`; }).join('')}`, { atras: true, tab: 'mas' });
+  $('#ns').onclick = async () => { const v = await pedirNombre('Nuevo suceso', 'Qué quieres contar'); if (v) location.hash = '#/suceso/' + guardarYa(nuevaFila('suceso', hoy, { nombre: v })).id; };
+}
+function vSuceso(id) {
+  const s = S.entradas.get(id);
+  if (!s || s.borrado) { poner('Suceso', '<p class="vacio">No encuentro este suceso.</p>', { atras: true, tab: 'mas' }); return; }
+  let abierta = null; const claveB = 'borrador:suceso:' + id;
+  poner(s.datos.nombre, `<form class="card" id="nv"><label for="vc" style="margin-top:0">Cuándo</label><input type="datetime-local" id="vc" max="${horaLocal()}" value="${horaLocal()}">
+      <label for="vt">Qué pasaba antes (opcional)</label><textarea id="vt" rows="3"></textarea><button class="prim" style="width:100%;margin-top:10px">Apuntar</button></form>
+    <div id="sr"></div><div id="sl"></div>
+    <details class="card"><summary>Editar suceso</summary><label for="sn">Nombre</label><input id="sn" value="${esc(s.datos.nombre)}"><div class="fila" style="margin-top:10px"><button id="sg">Guardar nombre</button><button id="sb" class="peligro">Borrar suceso</button></div></details>`, { atras: true, tab: 'mas' });
+  $('#vt').value = localStorage.getItem(claveB) || '';
+  $('#vt').addEventListener('input', () => localStorage.setItem(claveB, $('#vt').value));
+  const pintar = () => {
+    const vs = vecesDe(id), hoy = diaDiario(), ult = vs.filter(v => diasEntre(v.fecha, hoy) < 30).length, ant = vs.filter(v => { const d = diasEntre(v.fecha, hoy); return d >= 30 && d < 60; }).length;
+    const primera = vs.length ? vs[vs.length - 1].fecha : hoy, sem = Array.from({ length: 12 }, (_, i) => vs.filter(v => Math.floor(diasEntre(v.fecha, hoy) / 7) === 11 - i).length), mx = Math.max(...sem, 1);
+    const fr = FRANJAS.map(([n, a, b]) => [n, vs.filter(v => { const h = +v.datos.cuando.slice(11, 13); return h >= a && h < b; }).length]), mf = Math.max(...fr.map(f => f[1]), 1);
+    $('#sr').innerHTML = !vs.length ? '' : `<section class="card"><div class="tresn dos"><div><b>${ult}</b>últimos 30 días</div><div><b>${diasEntre(primera, hoy) >= 30 ? ant : '–'}</b>los 30 anteriores</div></div>
+        <div class="tlinea neutra" style="margin-top:16px" role="img" aria-label="Veces por semana en las últimas 12 semanas">${sem.map(n => `<div><i style="height:${n ? Math.max(8, n / mx * 56) : 2}px" class="${n ? 'si' : ''}"></i></div>`).join('')}</div><div class="tpie"><span>Hace 12 semanas</span><span>Esta semana</span></div></section>
+      ${vs.length >= 5 ? `<section class="card"><h3>A qué horas</h3><div class="dosb">${fr.map(([n, c]) => `<div><span>${n}</span><i><em style="width:${c / mf * 100}%;background:var(--n3)"></em></i><b>${c}</b><small></small></div>`).join('')}</div></section>` : ''}`;
+    $('#sl').innerHTML = vs.length ? `<h2>Cada vez</h2>${vs.map(v => `<div class="card" data-v="${esc(v.id)}"><button type="button" class="abrirv" aria-expanded="${abierta === v.id}"><b>${esc(tituloFecha(v.datos.cuando.slice(0, 10)))}</b><span class="mute">${esc(v.datos.cuando.slice(11))}</span></button>${abierta === v.id ? '<textarea rows="3" aria-label="Qué pasaba antes"></textarea><div class="fila" style="margin-top:8px"><button type="button" data-a="g">Guardar</button><button type="button" class="peligro" data-a="b">Borrar</button></div>' : v.texto ? '<p class="texto"></p>' : ''}</div>`).join('')}` : '';
+    $$('[data-v]', $('#sl')).forEach(c => { const v = S.entradas.get(c.dataset.v); if ($('textarea', c)) $('textarea', c).value = v.texto; else if ($('.texto', c)) $('.texto', c).textContent = v.texto; });
+  };
+  pintar();
+  $('#nv').onsubmit = ev => {
+    ev.preventDefault(); const c = $('#vc').value || horaLocal(), t = $('#vt').value, d = new Date(c);
+    if (isNaN(d)) { aviso('Revisa la fecha'); return; }
+    guardarYa(nuevaFila('vez', diaDiario(d), { suceso: id, cuando: c }, t)); localStorage.removeItem(claveB); $('#vt').value = ''; $('#vc').value = horaLocal(); document.activeElement?.blur(); aviso('Apuntado'); pintar();
+  };
+  $('#sl').onclick = async ev => {
+    const c = ev.target.closest('[data-v]'); if (!c) return; const v = S.entradas.get(c.dataset.v);
+    if (ev.target.closest('.abrirv')) { abierta = abierta === v.id ? null : v.id; pintar(); return; }
+    const b = ev.target.closest('[data-a]'); if (!b) return;
+    if (b.dataset.a === 'g') { const t = $('textarea', c).value; if (t !== v.texto) await guardarFila(v, { texto: t }); aviso('Guardado'); }
+    else { if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = '¿Seguro?'; return; } await guardarFila(v, { borrado: true }); }
+    abierta = null; if ($('#sl')) pintar();
+  };
+  $('#sg').onclick = async () => { const n = $('#sn').value.trim(); if (!n) return; const x = S.entradas.get(id); await guardarFila(x, { datos: { ...x.datos, nombre: n } }); aviso('Guardado'); vSuceso(id); };
+  seguro($('#sb'), async () => { for (const v of vecesDe(id)) await guardarFila(v, { borrado: true }); await guardarFila(S.entradas.get(id), { borrado: true }); aviso('Suceso borrado'); location.replace('#/sucesos'); });
+}
+
+/* ---- El año entero, un cuadro por día ---- */
+function vAnio(anio) {
+  const y = +anio, hoy = diaDiario(), rs = registros(), escr = diasEscritos(String(y));
+  const ops = NUMS.filter(x => [...rs.values()].some(r => hay(r[x.k])));
+  let k = sessionStorage.getItem('cal_k') || 'animo'; if (k !== '_' && !ops.some(o => o.k === k)) k = ops[0]?.k || '_';
+  poner(String(y), `<div class="mesnav"><button id="ant" aria-label="Año anterior">‹</button><b>${y}</b><button id="sig" aria-label="Año siguiente"${y >= +hoy.slice(0, 4) ? ' disabled' : ''}>›</button></div>
+    <select id="calk" aria-label="Dato que da el color">${ops.map(o => `<option value="${o.k}"${o.k === k ? ' selected' : ''}>${esc(o.n)}${uniP(o)}</option>`).join('')}<option value="_"${k === '_' ? ' selected' : ''}>Días escritos</option></select>
+    <div class="anio" id="an"></div><p class="cuenta"><b>${escr.size}</b> ${escr.size === 1 ? 'día escrito' : 'días escritos'} este año</p><p class="mute peq" id="anp"></p>`, { atras: true, tab: 'calendario' });
+  const pintar = () => {
+    const med = MED[k], max = !med ? 1 : med.esc ? 10 : Math.max(1, ...[...rs.values()].map(r => +(r[k] || 0)));
+    $('#an').innerHTML = MESES.map((n, m) => {
+      const pre = y + '-' + String(m + 1).padStart(2, '0'), nd = new Date(y, m + 1, 0).getDate(), hueco = (new Date(y, m, 1).getDay() + 6) % 7;
+      return `<a href="#/calendario/${pre}"><small>${n}</small><span>${'<i class="x"></i>'.repeat(hueco)}${Array.from({ length: nd }, (_, d) => { const f = pre + '-' + String(d + 1).padStart(2, '0'), v = med ? rs.get(f)?.[k] : ''; return `<i class="${f > hoy ? 'x' : escr.has(f) ? (med ? 'e' : 'n3') : ''}"${hay(v) ? ` style="background:${CIELO[Math.max(0, Math.min(10, Math.round(+v / max * 10)))]}"` : ''}></i>`; }).join('')}</span></a>`;
+    }).join('');
+    $('#anp').textContent = med ? 'En gris oscuro, los días con entrada y sin este dato. Toca un mes para abrirlo.' : 'Toca un mes para abrirlo.';
+  };
+  pintar();
+  $('#ant').onclick = () => location.replace('#/calendario/' + (y - 1)); $('#sig').onclick = () => location.replace('#/calendario/' + (y + 1));
+  $('#calk').onchange = ev => { k = ev.target.value; if (k !== '_') sessionStorage.setItem('cal_k', k); pintar(); };
 }
 
 /* ---- Preguntas de un cuestionario ---- */
