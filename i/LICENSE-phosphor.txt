@@ -1,9 +1,8 @@
-Iconos: Fluent Emoji (3D), (c) Microsoft Corporation, licencia MIT.
-https://github.com/microsoft/fluentui-emoji
-Imágenes empaquetadas por LobeHub (@lobehub/fluent-emoji-3d), licencia MIT.
-Los paisajes (esc-*.webp) están hechos para esta app.
+Las siluetas de los iconos son de Phosphor Icons (https://phosphoricons.com), licencia MIT. El volumen, los colores, los paisajes y los soles son de esta app.
 
 MIT License
+
+Copyright (c) 2023 Phosphor Icons
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

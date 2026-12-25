@@ -9,7 +9,8 @@
 <title>Diario</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-apple.png">
+<meta name="apple-mobile-web-app-title" content="Diario">
 <link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -18,17 +19,17 @@
   <button id="atras" class="icono" aria-label="Atrás" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
   <button id="menu" class="icono" aria-label="Menú"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16"/></svg></button>
   <h1 id="titulo">Diario</h1>
-  <span id="acciones" hidden><button type="button" id="btnAtras" aria-label="Deshacer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button type="button" id="btnAdelante" aria-label="Rehacer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button type="button" id="btnMarca" aria-label="Marcar un fragmento"><img class="i3" src="i/temas.webp" alt="" width="26" height="26"></button><button type="button" id="btnGuia" aria-label="Escribir con una guía"><img class="i3" src="i/guias.webp" alt="" width="26" height="26"></button><button type="button" id="btnInfo" aria-label="Fecha, ubicación, fotos y registro"><img class="i3" src="i/foto.webp" alt="" width="26" height="26"></button></span>
+  <span id="acciones" hidden><button type="button" id="btnAtras" aria-label="Deshacer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button type="button" id="btnAdelante" aria-label="Rehacer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button type="button" id="btnMarca" aria-label="Marcar un fragmento"><img class="i3" src="i/temas.webp" alt="" width="26" height="26"></button><button type="button" id="btnInfo" aria-label="Fecha, ubicación, fotos y registro"><img class="i3" src="i/foto.webp" alt="" width="26" height="26"></button></span>
 </header>
 <main id="vista" tabindex="-1"></main>
 <nav id="tabs" aria-label="Secciones">
   <a href="#/calendario" data-t="calendario"><span><img class="i3" src="i/calendario.webp" alt="" width="28" height="28"></span>Calendario</a>
-  <a href="#/temas" data-t="temas"><span><img class="i3" src="i/temas.webp" alt="" width="28" height="28"></span>Temas</a>
   <a href="#/" data-t="inicio"><span><img class="i3" src="i/escribir.webp" alt="" width="28" height="28"></span>Escribir</a>
-  <a href="#/listas" data-t="listas"><span><img class="i3" src="i/listas.webp" alt="" width="28" height="28"></span>Listas</a>
   <a href="#/graficas" data-t="graficas"><span><img class="i3" src="i/graficas.webp" alt="" width="28" height="28"></span>Gráficas</a>
 </nav>
 <div id="aviso" role="status" aria-live="polite"></div>
+<script src="conceptos.js"></script>
+<script src="cielo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

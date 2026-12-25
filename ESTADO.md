@@ -1,11 +1,13 @@
-# Estado técnico (para retomar el trabajo en otra conversación) · v2.0.0
+# Estado técnico (para retomar el trabajo en otra conversación) · v2.1.0
 
 **Regla absoluta:** el texto del usuario nunca se edita, corrige ni completa. `\r\n` incluido. Si no lo toca, no se reenvía (`_textoNuevo`). Ningún texto personal ni generado por IA en este repositorio ni en la app (es público).
 
 Objetivos, decisiones y pendientes (lo no técnico) están en el documento privado de Asier «App del diario: objetivos y decisiones» (Claude Docs). Leerlo también antes de empezar.
 
 ## Archivos
-- `i/` iconos 3D (Fluent Emoji, MIT, ver `i/LICENSE-fluent-emoji.txt`) y cuatro paisajes propios `esc-*.webp` (según la hora: `escena()`). En `sw.js` van en la lista de `ARCHIVOS`.
+- `i/` iconos propios con volumen (silueta de Phosphor, MIT), sierras, nubes, estrellas y los once soles del ánimo (`c0`–`c10`). **Sin emojis: a Asier le parecen cutres.** En `sw.js` van en la lista de `ARCHIVOS`.
+- `cielo.js`: cielo de la portada con la posición real del sol y la luna (`Cielo.pinta(el, fecha)`), en el lugar de la última entrada, y nubes o lluvia de Open-Meteo (lugar redondeado a 0,1 grados; se apaga en Ajustes; hay que mantener el enlace a Open-Meteo.com).
+- `conceptos.js`: vocabulario (`CONCEPTOS`), palabras para lo que se siente (`SENTIR`) y de lo vago a lo preciso (`VAGAS`). Definiciones generales, no texto del diario.
 - `app.js` toda la app (sin dependencias) · `style.css` · `fonts/` (Bricolage Grotesque, OFL) · `sw.js` (subir `diario-vX` en cada publicación, junto con `VERSION`; archivo nuevo = añadirlo a `ARCHIVOS`). GitHub Pages publica `main`.
 - Servidor: Apps Script "Diario servidor" → hoja "Diario" (Entradas, Notas, Items, Trozos, Versiones) y carpeta "Diario · fotos". La app usa siempre la URL `/exec` (`SERVIDOR`); la `/dev` falla. No se ha tocado desde el 13/12/2026.
 - El servidor admite campos nuevos dentro de `datos` (y en los Items) sin cambiar nada. Una columna nueva sí obliga a actualizar y volver a implementar el Apps Script.
@@ -22,6 +24,17 @@ Objetivos, decisiones y pendientes (lo no técnico) están en el documento priva
 - `suceso`: `datos.nombre`. `vez`: `texto` = qué pasaba antes, `datos.suceso`, `datos.cuando` (hora local); `fecha` = día del diario. Sin rachas ni "días sin", a propósito.
 - `cuestionario`: id `cuestionario-<c>`; `datos.nombre`, `desc`, `activo`. El original es `test` y puede no tener fila.
 
+## Clases de entrada (2.1)
+- Siguen siendo `tipo` = `normal`; la clase va en `datos.forma` (`FORMAS`): `memoria` (`epoca`, `anio`), `retrato` (la «Fotografía»), `carta` (`abre`, `cerrada`, `abierta`) y `mes` (`mes`, `aspectos` {id: {n, v, nota}}).
+- Carta cerrada (`cerrada(e)`): hasta `abre` su texto no puede salir en ninguna pantalla. Usar siempre `textoDe(e)` / `publico(e)`, nunca `e.texto`, al mostrar, buscar o compartir.
+- Se eligen dentro de la entrada, en el botón Plantillas (`elegirPlantilla`), que también tiene las preguntas (`GUIAS`) y «Encontrar la palabra».
+- `palabra`: vocabulario suyo. `datos.c` (id de `conceptos.js`) o `t`/`d`/`no`; `texto` = su ejemplo; `fase`, `prox`, `repasos` [{f, r, x}], `aprendida`. Intervalos `PASOS_R`.
+- Un solo cuestionario: el test de interacciones (`#/test`). Los sucesos solo salen en el menú si existe alguno.
+
+## Varios aparatos (2.1)
+- Se empareja con `#emparejar=` (Ajustes, «Escribir desde otro aparato»). En iPad la app instalada no comparte datos con Safari: `vConectar` pide pegar el enlace.
+- `cruzar()` baja antes de subir. Si dos aparatos han cambiado el mismo texto se guardan las dos versiones (`guardarCopia`, `datos.copiaDe`). `_base` = texto del que partió este aparato; en el editor, `baseTxt`.
+
 ## Guardado automático (2.0)
 - No hay botón de guardar. Copia en `localStorage` `borrador:<id>` a los 0,4 s; se convierte en entrada (`confirmar`) al salir de la pantalla o de la app y cada 5 minutos. No confirmar más a menudo: cada subida de texto crea una fila en Versiones. Si la app se cierra de golpe, `recuperar()` lo hace al abrir.
 - `confirmar` compara antes de guardar: abrir una entrada y salir no reescribe nada. Las marcas nacen con id para no duplicarse.
@@ -36,9 +49,9 @@ Objetivos, decisiones y pendientes (lo no técnico) están en el documento priva
 - `migrar()` (una vez, `ajustes().mig`): desactivó `i14term` y añadió `i20cuan`, `i21quie`, `i22como`, `i23empe`.
 
 ## Navegación
-- Barra: Calendario, Temas, Escribir (centro), Listas, Gráficas. El resto, en el menú lateral (`abrirCajon`). Escribir incluye el historial, la búsqueda y los filtros (`vInicio`; `#/historial?…` sigue valiendo).
+- Barra: Calendario, Escribir (centro), Gráficas. El resto, también Temas y Listas,, en el menú lateral (`abrirCajon`). Escribir incluye el historial, la búsqueda y los filtros (`vInicio`; `#/historial?…` sigue valiendo).
 - Al volver atrás se recupera la posición (`lugares`, `history.state.n`). Los paneles se cierran con el gesto de volver (`CloseWatcher`).
-- La franja de abajo (barra de gestos) la pinta Android con el color del manifiesto (`theme_color`), que debe ser igual al de la barra de la app: blanco. No poner `id` en el manifiesto: cambiaría la identidad de la app instalada.
+- La franja de abajo (barra de gestos) la pinta Android (diciembre de 2026: Chrome aún no dibuja las apps instaladas debajo, salvo con `chrome://flags/#web-app-short-edges-cutout-mode`; los márgenes `safe-area` ya están preparados) con el color del manifiesto (`theme_color`), que debe ser igual al de la barra de la app: blanco. No poner `id` en el manifiesto: cambiaría la identidad de la app instalada.
 - Nada puede ensanchar la página: `overflow-wrap:anywhere` en todo. Una palabra larga en una lista sacaba el menú de la pantalla.
 - Animar solo `transform` y `opacity`.
 - Guías (`GUIAS` y `ajustes().guias`): preguntas a la vista, nunca se insertan en el texto.
