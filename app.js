@@ -3,7 +3,7 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '1.8.0';
+const VERSION = '2.0.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,20 +13,20 @@ const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto'
 const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 // Lo que se puede registrar de cada día. col: columna propia en la hoja; el resto va en "datos". on: activa de serie
 const MEDIDAS = [
-  {k:'animo', n:'Ánimo', esc:true, col:true, on:true, d:[
+  {k:'animo', n:'Ánimo', esc:true, col:true, on:true, p:['Hundido','De mis mejores días'], d:[
     'Hundido: no pude hacer casi nada','Muy mal todo el día; nada me alivió','Muy bajo casi todo el día; me costó lo básico','Bajo: pocas ganas y poco disfrute','Algo bajo: funcioné, pero apagado','Neutro: ni bien ni mal','Bien a ratos','Bien la mayor parte del día','Muy bien: con ganas y disfrutando','Excelente casi todo el día','De los mejores días que recuerdo']},
-  {k:'dopamina', n:'Control de dopamina', esc:true, on:true, d:[
+  {k:'dopamina', n:'Control de dopamina', esc:true, on:true, p:['Sin control','Sin esfuerzo'], d:[
     'Sin control: todo el día enganchado, sin poder parar','Casi todo el día enganchado; apenas hice lo previsto','Varias horas perdidas; intenté parar y no pude','Caídas largas o repetidas que afectaron al sueño, trabajo o estudio','Más impulso que control: una caída larga o varias cortas','Mitad y mitad: cedí varias veces, pero pude parar','Algún rato de más, sin afectar a lo importante','Cedí una o dos veces, poco rato, y corté yo','Uso casi siempre con intención; dejé pasar impulsos','Nada de lo que intento evitar; móvil solo para lo necesario','Lo mismo y sin esfuerzo: apenas noté impulsos']},
-  {k:'energia', n:'Energía', esc:true, d:[
+  {k:'energia', n:'Energía', esc:true, p:['Agotado','Al máximo'], d:[
     'Agotado: no salí de la cama','Casi sin fuerzas todo el día','Muy cansado; solo lo imprescindible','Cansado la mayor parte del día','Algo cansado; me costó arrancar','Normal, justa','Suficiente para lo previsto','Buena casi todo el día','Mucha: hice más de lo previsto','Muy alta de principio a fin','De los días con más energía que recuerdo']},
-  {k:'estres', n:'Estrés (10 = máximo)', esc:true, d:[
+  {k:'estres', n:'Estrés (10 = máximo)', esc:true, p:['Calma total','Desbordado'], d:[
     'Nada: calma total','Casi nada','Muy leve y pasajero','Leve; no me afectó','Algo de tensión a ratos','Moderado: lo noté, pero lo manejé','Bastante; me costó desconectar','Alto la mayor parte del día','Muy alto: afectó a lo que hice','Casi desbordado','Desbordado: no pude con ello']},
-  {k:'sueno', n:'Sueño', col:true, on:true},
-  {k:'trabajo', n:'Trabajo', col:true, on:true},
-  {k:'estudio', n:'Estudio', on:true},
-  {k:'ejercicio', n:'Ejercicio'},
-  {k:'movil', n:'Móvil'},
-  {k:'cortos', n:'Vídeos cortos', u:'min'},
+  {k:'sueno', n:'Sueño', col:true, on:true, q:'Dormido de verdad, sin contar el rato despierto en la cama'},
+  {k:'trabajo', n:'Trabajo', col:true, on:true, q:'Tiempo trabajando, sin las pausas'},
+  {k:'estudio', n:'Estudio', on:true, q:'Tiempo estudiando, sin las pausas'},
+  {k:'ejercicio', n:'Ejercicio', q:'45 minutos son 0,75'},
+  {k:'movil', n:'Móvil', q:'El tiempo de pantalla que marca el móvil'},
+  {k:'cortos', n:'Vídeos cortos', u:'min', q:'Lo que marca el móvil para esas apps'},
   {k:'siento', n:'Qué he sentido', pal:true, on:true},
 ];
 const NUMS = MEDIDAS.filter(m => !m.pal);
@@ -47,6 +47,7 @@ const RESULTADOS = { si: 'se cumplió', parte: 'se cumplió en parte', no: 'no s
 const TIPOS = {normal:'Entrada', test:'Test de interacciones', experimento:'Experimento'};
 
 /* ---------- iconos y colores ---------- */
+const im = (n, c = '') => `<img class="i3 ${c}" src="i/${n}.webp" alt="" width="28" height="28">`;
 const ic = d => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
   lapiz: ic('<path d="M4 20l1-4.5L16.2 4.3a1.8 1.8 0 0 1 2.6 0l.9.9a1.8 1.8 0 0 1 0 2.6L8.5 19z"/><path d="M14.5 6l3.5 3.5"/>'),
@@ -64,7 +65,9 @@ const IC = {
 };
 // Del 0 (noche cerrada) al 10 (pleno día). El mismo código de color en toda la app
 const CIELO = ['#2b2f63','#3a3f86','#4e55a8','#6c74c4','#959ddc','#b9bce6','#dcc3dc','#f0bfc0','#f7bf98','#f9c870','#fbd551'];
-const cielo = v => { const i = Math.max(0, Math.min(10, Math.round(+v))); return `background:${CIELO[i]};color:${i < 4 ? '#fff' : '#171b3a'};`; };
+const cielo = v => { const i = Math.max(0, Math.min(10, Math.round(+v))); return `background:linear-gradient(155deg,color-mix(in srgb,#fff 34%,${CIELO[i]}),${CIELO[i]} 72%);color:${i < 4 ? '#fff' : '#171b3a'};`; };
+const pasosHTML = (sel, nombre, def = () => '') => `<div class="pasos" role="group" aria-label="${esc(nombre)}">${CIELO.map((c, n) => `<button type="button" data-v="${n}" aria-pressed="${hay(sel) && String(sel) === String(n)}" aria-label="${n}${def(n) ? ': ' + esc(def(n)) : ''}" style="--c:${c};--t:${n < 4 ? '#fff' : '#171b3a'}">${n}</button>`).join('')}</div>`;
+const polosHTML = (a, b) => `<div class="polos"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
 
 /* ---------- fechas ---------- */
 const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
@@ -112,20 +115,41 @@ const urlBuena = u => /\/dev$/.test(u || '') ? SERVIDOR : u;
 cfg.u = urlBuena(cfg.u);
 const guardarCfg = () => localStorage.setItem('diario_cfg', JSON.stringify(cfg));
 // Las filas de tipo "dia" (registro del día) y "ajustes" no son entradas
-const vivas = () => [...S.entradas.values()].filter(e => !e.borrado && TIPOS[e.tipo]);
+/* Lo privado: ajustes().privado = ['tema:<id>', 'lista:<id>', 'suceso:<id>', 'etiqueta:<t>', 'medida:<k>', 'cuest:<id>'].
+   Nunca sale en Compartir salvo que se pida. Con el modo discreto (V.discreto) tampoco se ve en la app. No borra ni cambia nada. */
+const esPriv = (t, id) => (ajustes().privado || []).includes(t + ':' + id);
+const oculto = (t, id) => V.discreto && esPriv(t, id);
+const entradaPriv = e => (e.etiquetas || []).some(t => esPriv('etiqueta', t)) || (e.tipo === 'test' && esPriv('cuest', e.datos?.c || 'test'));
+const vivas = () => [...S.entradas.values()].filter(e => !e.borrado && TIPOS[e.tipo] && !(V.discreto && entradaPriv(e)));
+/** Trozos privados de una entrada, sin solaparse. perdidos: marcas cuyo texto ya no aparece igual */
+function trozosPriv(e) {
+  const fs = fragmentosDe(e.id).filter(f => f.datos.temas.some(t => esPriv('tema', t))), us = fs.map(ubicar), l = [];
+  for (const u of us.filter(Boolean).sort((a, b) => a.ini - b.ini)) { const z = l[l.length - 1]; if (z && u.ini <= z.fin) z.fin = Math.max(z.fin, u.fin); else l.push({ ...u }); }
+  return { l, perdidos: us.filter(u => !u).length };
+}
+/** Copia del texto sin los trozos privados. El original no se toca */
+function publico(e) {
+  const t = String(e.texto || ''); let u = 0, o = '';
+  for (const z of trozosPriv(e).l) { o += t.slice(u, z.ini) + (ajustes().sinMarca ? '' : '[…]'); u = z.fin; }
+  return o + t.slice(u);
+}
+const textoDe = e => V.discreto ? publico(e) : String(e.texto || '');
 const nombreTipo = e => e.tipo === 'test' ? (cuest(e.datos?.c || 'test')?.nombre || e.datos?.nombre || 'Cuestionario') : (TIPOS[e.tipo] || e.tipo);
 /** Días con algo escrito (las entradas que solo tienen fotos no cuentan) */
 const diasEscritos = (mes = '') => new Set(vivas().filter(e => e.fecha?.startsWith(mes) && palabrasDe(e)).map(e => e.fecha));
 
 /* ---------- aspecto (solo de este dispositivo) ---------- */
-const V = (() => { const d = { tema: 'auto', letra: '16', tipo: 'sistema', aire: '1.4375', corte: '8', previa: '2', ubic: true }; try { return { ...d, ...JSON.parse(localStorage.getItem('diario_vista') || '{}') }; } catch { return d; } })();
+const V = (() => { const d = { tema: 'auto', letra: '16', tipo: 'sistema', aire: '1.4375', corte: '8', orden: 'nuevas', preguntas: true, ubic: true, discreto: false }; try { return { ...d, ...JSON.parse(localStorage.getItem('diario_vista') || '{}') }; } catch { return d; } })();
 if (!V.v2) { V.v2 = true; V.letra = '16'; } // tamaño nuevo de serie, igual que en Simplenote
 const TIPOGRAFIAS = { sistema: ['Normal', 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'], serif: ['Con serifa (libro)', '"Noto Serif",Georgia,serif'], mono: ['Máquina de escribir', '"Droid Sans Mono",Consolas,monospace'], mano: ['Manuscrita', '"Dancing Script",cursive'] };
 function aplicarVista() {
-  const r = document.documentElement; r.dataset.tema = V.tema; r.style.setProperty('--fs', V.letra + 'px'); r.style.setProperty('--ff', (TIPOGRAFIAS[V.tipo] || TIPOGRAFIAS.sistema)[1]); r.style.setProperty('--lh', V.aire); r.style.setProperty('--lineas', V.previa);
-  const oscuro = V.tema === 'oscuro' || (V.tema === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
-  $$('meta[name=theme-color]').forEach(m => { m.removeAttribute('media'); m.content = oscuro ? '#10142b' : '#f4f6fc'; });
+  const r = document.documentElement; r.dataset.tema = V.tema; r.style.setProperty('--fs', V.letra + 'px'); r.style.setProperty('--ff', (TIPOGRAFIAS[V.tipo] || TIPOGRAFIAS.sistema)[1]); r.style.setProperty('--lh', V.aire);
+  r.dataset.osc = V.tema === 'oscuro' || (V.tema === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches) ? '1' : '';
+  barraColor();
 }
+/** Color de la barra de arriba del móvil: sigue a lo que hay debajo */
+function barraColor(c = '') { const v = c || (document.documentElement.dataset.osc ? '#10142b' : '#eef1fc'); $$('meta[name=theme-color]').forEach(m => { m.removeAttribute('media'); m.content = v; }); }
+const guardarV = p => { Object.assign(V, p); localStorage.setItem('diario_vista', JSON.stringify(V)); };
 aplicarVista(); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', aplicarVista);
 
 /* ---------- ajustes compartidos y registro del día ---------- */
@@ -136,35 +160,39 @@ async function guardarAjustes(p) {
   o.datos = { ...o.datos, ...p }; o.editado = new Date().toISOString();
   S.entradas.set(o.id, o); await encolar('entradas', o);
 }
-const medidaActiva = m => ajustes().medidas?.[m.k] ?? !!m.on;
+const medidaActiva = m => !oculto('medida', m.k) && (ajustes().medidas?.[m.k] ?? !!m.on);
 const definicion = (k, v) => ajustes().escalas?.[k]?.[v] ?? MED[k]?.d?.[v] ?? '';
 const valorDe = (o, k) => (MED[k].col ? o[k] : o.datos?.[k]) ?? '';
 /** Registro de todos los días: manda la fila "dia"; si no existe, los números antiguos guardados en las entradas */
 let regMemo = null; // vale solo mientras se pinta una pantalla
 function registros() {
   if (regMemo) return regMemo;
-  const r = regMemo = new Map(); queueMicrotask(() => { regMemo = null; });
-  for (const e of vivas()) for (const m of MEDIDAS) if (m.col && hay(e[m.k])) (r.get(e.fecha) || r.set(e.fecha, {}).get(e.fecha))[m.k] = String(e[m.k]);
-  for (const e of S.entradas.values()) if (e.tipo === 'dia' && !e.borrado) { const o = {}; for (const m of MEDIDAS) { const v = valorDe(e, m.k); if (hay(v)) o[m.k] = String(v); } r.set(e.fecha, o); }
+  queueMicrotask(() => { regMemo = null; });
+  return regMemo = registrosDe(MEDIDAS.filter(m => !oculto('medida', m.k)));
+}
+function registrosDe(ms) {
+  const r = new Map();
+  for (const e of S.entradas.values()) if (!e.borrado && TIPOS[e.tipo]) for (const m of ms) if (m.col && hay(e[m.k])) (r.get(e.fecha) || r.set(e.fecha, {}).get(e.fecha))[m.k] = String(e[m.k]);
+  for (const e of S.entradas.values()) if (e.tipo === 'dia' && !e.borrado) { const o = {}; for (const m of ms) { const v = valorDe(e, m.k); if (hay(v)) o[m.k] = String(v); } r.set(e.fecha, o); }
   return r;
 }
 const regDia = f => registros().get(f) || {};
 async function guardarDia(fecha, cambios) {
   if (!fecha || !Object.keys(cambios).length) return;
   const id = 'dia-' + fecha, previo = S.entradas.get(id);
-  const o = structuredClone(previo || filaVacia(id, 'dia', fecha)), v = { ...regDia(fecha), ...cambios };
+  const o = structuredClone(previo || filaVacia(id, 'dia', fecha)), v = { ...registrosDe(MEDIDAS).get(fecha), ...cambios };
   o.borrado = false; o.datos = { ...(o.datos || {}) };
   for (const m of MEDIDAS) { const x = v[m.k] ?? ''; if (m.col) o[m.k] = x; else if (hay(x)) o.datos[m.k] = x; else delete o.datos[m.k]; }
   o.editado = new Date().toISOString();
   S.entradas.set(id, o); regMemo = null; await encolar('entradas', o);
 }
-/** Formulario del registro. No toca nada que el usuario no haya marcado */
-function montarRegistro(raiz, fecha, cambios = {}, alCambiar = () => {}) {
-  let base, c = { ...cambios };
+/** Formulario del registro. Se guarda solo. No toca nada que el usuario no haya marcado */
+function montarRegistro(raiz, fecha, alCambiar = () => {}) {
+  let base, c = {}, t = 0, sesion = {}, abiertoP = false;
   const val = k => c[k] ?? base[k] ?? '';
-  const pon = (k, v) => { if (v === (base[k] ?? '')) delete c[k]; else c[k] = v; alCambiar(); };
-  const visibles = () => MEDIDAS.filter(m => medidaActiva(m) || hay(val(m.k)));
-  let abiertoP = false;
+  const graba = () => { clearTimeout(t); t = 0; if (!Object.keys(c).length) return; const x = c; c = {}; base = { ...base, ...x }; guardarDia(fecha, x).catch(e => aviso('No se ha podido guardar: ' + (e?.message || e))); };
+  const pon = (k, v) => { sesion[k] ??= { antes: base[k] ?? '' }; sesion[k].ahora = v; if (v === (base[k] ?? '')) delete c[k]; else c[k] = v; clearTimeout(t); t = setTimeout(graba, 500); alCambiar(); };
+  const visibles = () => MEDIDAS.filter(m => !oculto('medida', m.k) && (medidaActiva(m) || hay(val(m.k))));
   const pintarPal = () => {
     const c = $('.sentir', raiz); if (!c) return; const sel = lasPalabras(val('siento')), mias = [...new Set([...(ajustes().palabras || []), ...sel])].filter(w => !grupoDe(w));
     const ficha = (w, i) => `<button type="button" class="chip sent" data-pal="${esc(w)}" aria-pressed="${sel.includes(w)}" style="--c:${CIELO[i]}">${esc(w)}</button>`;
@@ -176,33 +204,38 @@ function montarRegistro(raiz, fecha, cambios = {}, alCambiar = () => {}) {
   const masPal = () => { const i = $('.mia input', raiz), w = i.value.replace(/,/g, ' ').replace(/\s+/g, ' ').trim(); if (!w) { aviso('Escribe una palabra'); i.focus(); return; }
     if (!grupoDe(w) && !(ajustes().palabras || []).includes(w)) guardarAjustes({ palabras: [...(ajustes().palabras || []), w] });
     const sel = lasPalabras(val('siento')); if (!sel.includes(w)) pon('siento', [...sel, w].join(', ')); pintarPal(); };
-  raiz.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.closest('.mia')) { ev.preventDefault(); masPal(); } });
   const pintar = () => {
     base = regDia(fecha);
-    raiz.innerHTML = visibles().filter(m => m.esc).map(m => `<div class="med" data-m="${m.k}"><div class="cab"><span>${esc(m.n)}</span><b></b></div>
-        <div class="pasos" role="group" aria-label="${esc(m.n)}">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-v="${n}" style="--c:${CIELO[n]};--t:${n < 4 ? '#fff' : '#171b3a'}">${n}</button>`).join('')}</div>
+    raiz.innerHTML = visibles().filter(m => m.esc).map(m => `<div class="med" data-m="${m.k}"><div class="cab"><span>${esc(m.n)}</span>${m.k === 'animo' ? '<i class="cara"></i>' : ''}</div>
+        ${pasosHTML('', m.n, n => definicion(m.k, n))}${polosHTML(...m.p)}
         <div class="def" aria-live="polite"></div>
-        <details class="toda"><summary>Ver toda la escala</summary>${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<div><b>${n}</b> ${esc(definicion(m.k, n))}</div>`).join('')}</details></div>`).join('')
+        <details class="toda"><summary>Ver toda la escala</summary>${CIELO.map((_, n) => `<div><b>${n}</b> ${esc(definicion(m.k, n))}</div>`).join('')}</details></div>`).join('')
       + (visibles().some(m => m.pal) ? '<div class="med sentir"></div>' : '')
-      + `<div class="horas">${visibles().filter(m => !m.esc && !m.pal).map(m => `<div><label for="h-${m.k}">${esc(m.n)}${uniP(m)}</label><input id="h-${m.k}" data-h="${m.k}" type="number" inputmode="decimal" min="0" max="${m.u === 'min' ? 1440 : 24}" step="any" value="${esc(val(m.k))}"></div>`).join('')}</div>`; pintarPal();
-    $$('.med[data-m]', raiz).forEach(marcar);
+      + `<div class="horas">${visibles().filter(m => !m.esc && !m.pal).map(m => `<div><label for="h-${m.k}">${esc(m.n)}${uniP(m)}</label><input id="h-${m.k}" data-h="${m.k}" type="number" inputmode="decimal" min="0" max="${m.u === 'min' ? 1440 : 24}" step="any" value="${esc(val(m.k))}"><small>${esc(m.q || '')}</small></div>`).join('')}</div>`; pintarPal();
+    $$('.med[data-m]', raiz).forEach(b => marcar(b));
   };
-  const marcar = box => {
-    const k = box.dataset.m, v = val(k);
-    $('.cab b', box).textContent = hay(v) ? v : '–';
+  const marcar = (box, nuevo) => {
+    const k = box.dataset.m, v = val(k), cara = $('.cara', box);
     $$('[data-v]', box).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
-    $('.def', box).textContent = hay(v) ? definicion(k, v) : '';
+    ponDef($('.def', box), hay(v) ? definicion(k, v) : '', v, nuevo);
+    if (cara) cara.innerHTML = hay(v) ? im('c' + Math.round(+v), nuevo ? 'salta' : '') : '';
   };
-  raiz.addEventListener('click', ev => {
+  raiz.onclick = ev => {
     const p = ev.target.closest('[data-pal]'); if (p) { const w = p.dataset.pal, sel = lasPalabras(val('siento')); pon('siento', (sel.includes(w) ? sel.filter(x => x !== w) : [...sel, w]).join(', ')); pintarPal(); return; }
     if (ev.target.closest('[data-mia]')) { masPal(); return; }
-    const b = ev.target.closest('[data-v]'); if (!b) return; const box = b.closest('.med'), k = box.dataset.m; pon(k, val(k) === b.dataset.v ? '' : b.dataset.v); marcar(box); });
-  raiz.addEventListener('input', ev => { const k = ev.target.dataset.h; if (k) pon(k, ev.target.value === '' ? '' : String(ev.target.value).replace(',', '.')); });
+    const b = ev.target.closest('[data-v]'); if (!b) return; const box = b.closest('.med'), k = box.dataset.m; pon(k, val(k) === b.dataset.v ? '' : b.dataset.v); marcar(box, true); };
+  raiz.onkeydown = ev => { if (ev.key === 'Enter' && ev.target.closest('.mia')) { ev.preventDefault(); masPal(); } };
+  raiz.oninput = ev => { const k = ev.target.dataset.h; if (k) pon(k, ev.target.value === '' ? '' : String(ev.target.value).replace(',', '.')); };
   pintar();
-  return { cambios: () => ({ ...c }), fecha: f => { fecha = f; pintar(); }, limpio: () => { c = {}; pintar(); } };
+  return { graba, algo: () => Object.keys(sesion).length > 0,
+    /** Cambia de día. Con mover, lo marcado en esta pantalla se va con la entrada a su nuevo día */
+    fecha: (f, mover) => { graba(); const m = Object.entries(sesion); if (mover && m.length && f !== fecha) { guardarDia(fecha, Object.fromEntries(m.map(([k, x]) => [k, x.antes]))); guardarDia(f, Object.fromEntries(m.map(([k, x]) => [k, x.ahora]))); for (const [k, x] of m) x.antes = regDia(f)[k] ?? ''; } else sesion = {}; fecha = f; pintar(); } };
 }
-const numerosHTML = r => { const l = NUMS.filter(m => hay(r[m.k])); return (hay(r.siento) ? chipsSiento(r.siento) : '') + (l.length ? `<div class="nums">${l.map(m => `<div>${esc(m.n)}<b>${esc(r[m.k])}${m.esc ? '<small class="mute">/10</small>' : uni(m)}</b>${m.esc ? `<small>${esc(definicion(m.k, r[m.k]))}</small>` : ''}</div>`).join('')}</div>` : ''); };
-const ordenadas = () => vivas().sort((a, b) => (b.fecha + b.creado).localeCompare(a.fecha + a.creado));
+/** La nota escrita de un número. Siempre sale al marcarlo */
+function ponDef(d, t, v, nuevo) { d.innerHTML = t ? `<b style="${cielo(v)}">${esc(v)}</b><span>${esc(t)}</span>` : ''; d.classList.toggle('si', !!t); if (nuevo && t) { d.classList.remove('entra'); void d.offsetWidth; d.classList.add('entra'); } }
+const numerosHTML = r => { const l = NUMS.filter(m => hay(r[m.k]) && !oculto('medida', m.k)); return (hay(r.siento) ? chipsSiento(r.siento) : '') + (l.length ? `<div class="nums">${l.map(m => `<div>${esc(m.n)}<b>${esc(r[m.k])}${m.esc ? '<small class="mute">/10</small>' : uni(m)}</b>${m.esc ? `<small>${esc(definicion(m.k, r[m.k]))}</small>` : ''}</div>`).join('')}</div>` : ''); };
+const porFecha = (a, b) => (a.fecha + a.creado < b.fecha + b.creado ? 1 : -1);
+const ordenadas = () => vivas().sort(porFecha);
 
 /* ---------- aviso ---------- */
 let avisoT;
@@ -260,7 +293,8 @@ async function encolar(tabla, obj) {
 
 async function subirFotosPendientes() {
   for (const e of S.entradas.values()) if (await ponerFotosSubidas(e)) { await idbPut('entradas', e); await aCola('entradas', e.id); }
-  const pend = (await idbAll('fotos')).filter(f => f.pendiente);
+  // Solo se leen las que faltan por subir, no todas las fotos guardadas
+  const pend = (await req(tx('fotos').getAll(IDBKeyRange.bound('local:', 'local:\uffff')))).filter(f => f.pendiente);
   for (const f of pend) {
     const b64 = f.dataUrl.split(',')[1];
     const { fileId } = await api('subirFoto', { b64, mime: 'image/jpeg', nombre: f.nombre });
@@ -330,10 +364,11 @@ async function sincronizar() {
       if (it.borrado) S.items.delete(it.id); else S.items.set(it.id, it); await idbPut('items', it);
     }
     await meta('ultimaSync', r.ahora);
-    S.error = '';
-    if (cambia) refrescar();
+    S.error = ''; fallos = 0;
+    if (cambia) { fragMemo = null; refrescar(); }
+    migrar();
   } catch (err) {
-    S.error = err.message === 'sin emparejar' ? '' : (err.message || 'error');
+    S.error = err.message === 'sin emparejar' ? '' : (err.message || 'error'); fallos++;
   } finally {
     S.sincronizando = false;
     S.cola = (await idbAll('cola')).length;
@@ -342,18 +377,9 @@ async function sincronizar() {
   }
 }
 
-function pintarEstado() {
-  const e = $('#estado');
-  let t = '', mal = false;
-  if (!cfg.u) { t = 'Sin emparejar'; mal = true; }
-  else if (S.sincronizando) t = 'Sincronizando…';
-  else if (!navigator.onLine) t = S.cola ? `Sin conexión · ${S.cola} por subir` : 'Sin conexión';
-  else if (S.error) { t = S.cola ? `${S.cola} por subir` : 'Error al sincronizar'; mal = true; }
-  else if (S.cola) t = `${S.cola} por subir`;
-  else t = '✓ Guardado';
-  e.textContent = t; e.classList.toggle('mal', mal);
-}
-$('#estado').addEventListener('click', () => aviso(S.error ? 'Error: ' + S.error : $('#estado').textContent));
+/** Todo se guarda y se sube solo. Solo se avisa, con un punto en el menú, si lleva varios intentos fallando */
+let fallos = 0;
+function pintarEstado() { $('#menu').classList.toggle('mal', !cfg.u || (fallos > 2 && S.cola > 0)); }
 
 /* ---------- lugar ---------- */
 async function nombreLugar(lat, lon) {
@@ -381,7 +407,7 @@ function pedirUbicacion() {
 function etiquetasUsadas() {
   const c = new Map();
   for (const o of [...vivas(), ...[...S.notas.values()].filter(n => !n.borrado)])
-    for (const t of o.etiquetas || []) c.set(t, (c.get(t) || 0) + 1);
+    for (const t of o.etiquetas || []) if (!oculto('etiqueta', t)) c.set(t, (c.get(t) || 0) + 1);
   return [...c.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(x => x[0]);
 }
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -421,26 +447,54 @@ function campoEtiquetas(iniciales) {
 }
 
 /* ---------- escalas 0-10 ---------- */
-function escalaHTML(k, nombre, valor, {izq = '', der = '', anclas = null, ayuda = ''} = {}) {
-  const set = valor !== '' && valor !== undefined && valor !== null;
-  return `<div class="escala${set ? '' : ' sin'}" data-esc="${esc(k)}">
-    <div class="cab"><span>${esc(nombre)}</span><b>${set ? esc(valor) : '–'}</b></div>
-    ${ayuda ? `<div class="mute peq">${esc(ayuda)}</div>` : ''}
-    ${k === 'confianza' ? `<input type="range" min="0" max="10" step="1" value="${set ? valor : 5}" aria-label="${esc(nombre)}">`
-      : `<div class="pasos" role="group" aria-label="${esc(nombre)}">${CIELO.map((c, n) => `<button type="button" data-v="${n}" aria-pressed="${set && String(valor) === String(n)}" style="--c:${c};--t:${n < 4 ? '#fff' : '#171b3a'}">${n}</button>`).join('')}</div>`}
-    ${izq || der ? `<div class="polos"><span>0 · ${esc(izq)}</span><span>${esc(der)} · 10</span></div>` : ''}
-    ${anclas ? `<div class="def">${set ? esc(anclas[valor] || '') : ''}</div>` : ''}
-    ${k === 'confianza' ? `<button type="button" class="borrar-v"${set ? '' : ' hidden'}>Dejar sin responder</button>` : ''}</div>`;
+/* Toda escala lleva los dos polos y una nota en cada número. Manda lo que escriba el usuario; esto es lo de serie */
+const NOTAS = Object.fromEntries(Object.entries({
+  i01inva: 'Todo cabeza: no noté ninguna emoción|Casi todo cabeza; la emoción apenas se notaba|Pensaba casi todo el rato, con alguna emoción suelta|Bastante más cabeza que emoción|Algo más cabeza que emoción|Mitad y mitad|Algo más emoción que cabeza|Bastante más emoción que cabeza|Me llevaba la emoción y pensaba poco|Casi todo emoción|Todo emoción: me dejé llevar del todo',
+  i02conf: '|||||||Conozco el contexto de más de 15 veces.|Lo conozco muy bien; solo alguna cosa era nueva.|Casi todo conocido: el lugar, las personas y la dinámica.|',
+  i03raci: 'No pensé nada: hablé y actué según salía|Pensé una vez, de pasada|Pensé en algún momento suelto|Pensé poco; casi todo salió solo|Pensé menos de la mitad del rato|Pensé la mitad del rato|Pensé algo más de la mitad del rato|Medí bastantes de las cosas que dije|Medí casi todo lo que dije|Pensé cada frase antes de decirla|Lo pensé todo: no dije nada sin calcularlo',
+  i04auto: 'Nada: estaba en la conversación, no en mí|Me fijé en mí una vez, un segundo|Me fijé en mí un par de veces|Alguna vez me vi desde fuera, y se me pasó pronto|A ratos pensaba en cómo quedaba|La mitad del tiempo en mí y la mitad en la conversación|Más pendiente de mí que de lo que se decía|Me costaba dejar de fijarme en mí|Casi todo el rato mirando cómo quedaba|Perdí parte de la conversación por mirarme|Solo estaba pendiente de mí; no seguí la conversación',
+  i05dive: 'Nada: se me hizo pesado de principio a fin|Casi nada; me aburrí casi todo el rato|Un momento gracioso y poco más|Poca: algún rato entretenido|Más aburrido que divertido, con ratos buenos|Entretenido, sin más|Más divertido que aburrido|Me lo pasé bien la mayor parte|Me reí o disfruté casi todo el rato|Muy divertido: quería que durase más|De las veces que mejor me lo he pasado',
+  i06esfu: 'Ninguno: salió solo|Casi ninguno|Un pequeño empujón al empezar|Poco: algún momento me costó|Algo: tuve que poner de mi parte a ratos|La mitad del rato me costó|Me costó más de la mitad del rato|Bastante: tuve que empujarme varias veces|Mucho: me empujé casi todo el rato|Enorme: estuve a punto de dejarlo|Agotador: no podría haber hecho más',
+  i07term: 'Mucho peor que antes; me duró el resto del día|Bastante peor, durante horas|Peor; tardé en quitármelo de encima|Algo peor durante un rato|Un poco peor, enseguida se me pasó|Igual que antes|Un poco mejor durante un rato|Mejor que antes|Bastante mejor, durante horas|Muy bien; me cambió el día|Mucho mejor que antes; de lo mejor de la semana',
+  i08irme: 'Nada: no pensé en irme|Se me pasó por la cabeza una vez|Lo pensé un par de veces, sin ganas|Alguna vez miré la hora|A ratos prefería estar en otro sitio|La mitad del rato quería irme|Más rato queriendo irme que quedarme|Buscaba un buen momento para irme|Quería irme casi todo el rato|Estuve a punto de irme o de poner una excusa|Todo el rato; me fui en cuanto pude',
+  i09libr: 'Totalmente cohibido: no dije nada de lo que pensaba|Casi bloqueado; solo respondía lo justo|Muy contenido: me callé casi todo|Me callé bastantes cosas|Me callé alguna cosa que quería decir|Mitad y mitad|Dije casi todo, con algún freno|Bastante suelto: solo me guardé una cosa|Suelto casi todo el rato|Dije e hice lo que quise, con un momento de duda|Totalmente libre: fui como soy cuando estoy solo o en confianza',
+  i10prod: 'Nada: sentí que perdía el tiempo|Casi nada|Saqué una cosa pequeña|Sirvió de poco|Algo sirvió, menos de lo que esperaba|Sirvió, sin más|Sirvió para algo concreto|Bastante útil: avancé en algo que me importa|Muy útil|Muy útil, y sé qué voy a hacer con ello|De lo más útil del mes',
+  i11comp: 'No me comparé con nadie|Me comparé una vez y se me pasó|Me comparé un par de veces|Alguna comparación suelta, sin peso|A ratos me comparaba|Me comparé la mitad del rato|Me comparé más de la mitad del rato|Bastante: me cambió cómo estaba|Mucho: me costaba pensar en otra cosa|Casi todo el rato|Todo el rato: no pude dejar de compararme',
+  i12cari: 'Nada: sentí que sobraba|Casi nada; pasé desapercibido y lo noté|Muy poco: nadie siguió lo que decía|Poco: alguna respuesta por educación|Algo menos de lo normal en mí|Lo normal en mí|Algo más de lo normal en mí|Noté interés por lo que decía|Noté que apetecía estar conmigo|Muy carismático: llevé el rato con naturalidad|De las veces que más he gustado a la gente',
+  i13atra: 'Nada: habría preferido que no me vieran|Muy poco; evité que me mirasen|Poco: me vi mal casi todo el rato|Menos de lo normal en mí|Algo menos de lo normal en mí|Lo normal en mí|Algo más de lo normal en mí|Me vi bien|Me vi muy bien casi todo el rato|Muy atractivo, y noté que se fijaban|De los días que más atractivo me he sentido',
+  i14term: 'Nada: quería que siguiera|Se me pasó por la cabeza una vez|Lo pensé un par de veces|Alguna vez miré la hora|A ratos quería que acabara|La mitad del rato quería que acabara|Más rato queriendo que acabara que que siguiera|Tenía bastantes ganas de que acabara|Lo quería casi todo el rato|Contaba los minutos|Todo el rato: solo quería que acabara',
+  i15inte: 'Ninguno: estaba por obligación|Casi ninguno|Poco: respondía por educación|Me interesó algún momento suelto|Me interesó menos de la mitad|A medias|Me interesó más de la mitad|Bastante: hice preguntas porque quería saber|Mucho: estaba atento casi todo el rato|Muchísimo: se me pasó el tiempo volando|Total: no habría querido estar en otro sitio',
+}).map(([k, v]) => [k, v.split('|')]));
+const POLOS = { i01inva: ['Racional', 'Emocional'], i02conf: ['Fuera', 'Dentro'], i03raci: ['No pensé nada', 'Lo pensé todo'], i04auto: ['Pendiente de la conversación', 'Pendiente de mí'], i05dive: ['Pesado', 'Divertidísimo'], i06esfu: ['Salió solo', 'Agotador'], i07term: ['Acabé mucho peor', 'Acabé mucho mejor'], i08irme: ['Nada', 'Todo el rato'], i09libr: ['Cohibido', 'Libre'], i10prod: ['No sirvió', 'Muy útil'], i11comp: ['No me comparé', 'Todo el rato'], i12cari: ['Nada', 'Muchísimo'], i13atra: ['Nada', 'Muchísimo'], i14term: ['Nada', 'Todo el rato'], i15inte: ['Por obligación', 'Total'] };
+const polosDe = it => [String(it.left || '').trim() || POLOS[it.id]?.[0] || 'Nada', String(it.right || '').trim() || POLOS[it.id]?.[1] || 'Al máximo'];
+function notaDe(it, n) {
+  const suya = String(it.anchors?.[n] ?? ''); if (suya.trim()) return suya; if (NOTAS[it.id]?.[n]) return NOTAS[it.id][n];
+  if (!String(it.left || '').trim() && !String(it.right || '').trim()) return ['Nada', 'Casi nada', 'Muy poco', 'Poco', 'Algo menos de la mitad', 'La mitad', 'Algo más de la mitad', 'Bastante', 'Mucho', 'Casi al máximo', 'Al máximo'][n];
+  const [a, b] = polosDe(it); return ['Del todo: ' + a, 'Casi del todo: ' + a, 'Claramente: ' + a, 'Más bien: ' + a, 'Un poco más cerca de: ' + a, 'Justo en medio', 'Un poco más cerca de: ' + b, 'Más bien: ' + b, 'Claramente: ' + b, 'Casi del todo: ' + b, 'Del todo: ' + b][n];
 }
-function montarEscalas(raiz, valores, anclasDe = () => null) {
-  const pinta = (box) => {
-    const k = box.dataset.esc, v = valores[k], set = v !== undefined && v !== '';
-    box.classList.toggle('sin', !set);
-    $('.cab b', box).textContent = set ? v : '–';
+function escalaHTML(k, nombre, valor, { it = null, ayuda = '' } = {}) {
+  const set = hay(valor);
+  return `<div class="escala${set ? '' : ' sin'}" data-esc="${esc(k)}"><div class="cab"><span>${esc(nombre)}</span>${it ? '' : `<b>${set ? esc(valor) : '–'}</b>`}</div>
+    ${ayuda ? `<div class="mute peq">${esc(ayuda)}</div>` : ''}
+    ${it ? pasosHTML(valor, nombre, n => notaDe(it, n)) + polosHTML(...polosDe(it)) + '<div class="def" aria-live="polite"></div>'
+      : `<input type="range" min="0" max="100" step="1" value="${set ? esc(valor) : 50}" aria-label="${esc(nombre)}"><button type="button" class="borrar-v"${set ? '' : ' hidden'}>Dejar sin responder</button>`}</div>`;
+}
+function montarEscalas(raiz, valores) {
+  const pinta = (box, nuevo) => {
+    const k = box.dataset.esc, v = valores[k], set = hay(v), it = S.items.get(k); box.classList.toggle('sin', !set);
     $$('[data-v]', box).forEach(b => b.setAttribute('aria-pressed', set && b.dataset.v === String(v)));
-    const d = $('.def', box); if (d) d.textContent = set ? (anclasDe(k)?.[v] || '') : '';
+    ponDef($('.def', box), set && it ? notaDe(it, +v) : '', v, nuevo);
   };
-  raiz.addEventListener('click', e => { const b = e.target.closest('[data-esc] [data-v]'); if (!b) return; const box = b.closest('[data-esc]'), k = box.dataset.esc; valores[k] = String(valores[k] ?? '') === b.dataset.v ? '' : b.dataset.v; pinta(box); });
+  $$('[data-esc]', raiz).forEach(b => pinta(b));
+  raiz.addEventListener('click', e => { const b = e.target.closest('[data-esc] [data-v]'); if (!b) return; const box = b.closest('[data-esc]'), k = box.dataset.esc; valores[k] = String(valores[k] ?? '') === b.dataset.v ? '' : b.dataset.v; pinta(box, true); });
+}
+/** Cambios de una sola vez en las preguntas, cuando ya se ha descargado todo. Ids fijos: hacerlo en dos aparatos no duplica nada */
+async function migrar() {
+  if ((ajustes().mig || 0) >= 2 || !S.items.has('i08irme')) return;
+  await guardarAjustes({ mig: 2 });
+  const t = S.items.get('i14term'); if (t && t.active !== false) { t.active = false; await encolar('items', t); } // preguntaba lo mismo que i08irme
+  const nuevas = [['i20cuan', 'Con cuánta gente', 'Con una persona\nCon dos o tres\nEn un grupo de cuatro a ocho\nEn un grupo más grande\nHabía gente, pero estaba solo'], ['i21quie', 'Quién era', 'Amigos\nFamilia\nPareja o alguien que me gusta\nCompañeros de clase o trabajo\nConocidos\nDesconocidos\nDe varios tipos'], ['i22como', 'Cómo fue', 'En persona\nPor llamada o vídeo\nPor mensajes'], ['i23empe', 'Quién empezó', 'Yo\nLa otra persona\nEstaba planeado\nSurgió sin más']];
+  for (const [n, [id, name, options]] of nuevas.entries()) if (!S.items.has(id)) { const it = { id, name, type: 'choice', options, order: .1 + n / 10, active: true }; S.items.set(id, it); await encolar('items', it); }
 }
 
 /* ---------- fotos ---------- */
@@ -470,7 +524,7 @@ function cargarFotos(raiz) {
 }
 
 /* ---------- texto copiable ---------- */
-function comoTexto(e, sinDia = false) {
+function comoTexto(e, sinDia = false, pub = V.discreto) {
   const l = [tituloFecha(e.fecha)];
   if (e.tipo !== 'normal') l.push(nombreTipo(e));
   if (e.tipo === 'experimento') {
@@ -483,10 +537,10 @@ function comoTexto(e, sinDia = false) {
     l.push('');
     for (const a of Object.values(e.datos?.respuestas || {})) l.push(a.name + ': ' + a.value + (a.type === 'scale' ? '/10' : a.unit ? ' ' + a.unit : ''));
   }
-  if (e.texto) l.push('', e.texto);
-  const r = regDia(e.fecha), nums = MEDIDAS.filter(m => hay(r[m.k])).map(m => m.pal ? m.n + ': ' + r[m.k] : m.n + ' ' + r[m.k] + (m.esc ? '/10' : uni(m)));
+  const tx = pub ? publico(e) : e.texto; if (tx) l.push('', tx);
+  const r = regDia(e.fecha), nums = MEDIDAS.filter(m => hay(r[m.k]) && !(pub && esPriv('medida', m.k))).map(m => m.pal ? m.n + ': ' + r[m.k] : m.n + ' ' + r[m.k] + (m.esc ? '/10' : uni(m)));
   if (nums.length && !sinDia) l.push('', nums.join(' · '));
-  if ((e.etiquetas || []).length) l.push('Etiquetas: ' + e.etiquetas.join(', '));
+  const et = (e.etiquetas || []).filter(t => !(pub && esPriv('etiqueta', t))); if (et.length) l.push('Etiquetas: ' + et.join(', '));
   if (e.lugar) l.push('Lugar: ' + e.lugar);
   return l.join('\n');
 }
@@ -496,31 +550,44 @@ const vista = () => $('#vista');
 function ruta() { const h = location.hash.replace(/^#\/?/, ''); const [p, q] = h.split('?'); return { partes: p.split('/').filter(Boolean), q: new URLSearchParams(q || '') }; }
 let renderActual = null;
 const ocupado = () => !!document.querySelector('[data-editando],.panelsel,[data-marcando]') || !!document.activeElement?.matches('#vista input,#vista textarea,#vista select');
-function refrescar() { if (renderActual && !ocupado()) renderActual(); }
-function poner(titulo, html, {atras = false, tab = '', hoja = false} = {}) {
-  document.body.classList.toggle('escribiendo', hoja);
-  $('#acciones').hidden = !hoja;
-  $('#btnMarca').hidden = true;
-  $('#titulo').textContent = titulo;
-  $('#atras').hidden = !atras;
-  $$('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === tab));
-  vista().innerHTML = html;
+function refrescar() { if (!renderActual || ocupado()) return; const y = scrollY; altura = y; renderActual(); altura = 0; if (scrollY !== y) scrollTo(0, y); }
+const ORDEN = ['calendario', 'temas', 'inicio', 'listas', 'graficas'];
+let animar = '', tabActual = 'inicio';
+function poner(titulo, html, { atras = false, tab = '', hoja = false } = {}) {
+  const b = document.body; b.classList.toggle('escribiendo', hoja); b.classList.remove('portada', 'baja');
+  b.classList.remove('cheq'); $('#acciones').hidden = !hoja; $('#btnMarca').hidden = $('#btnGuia').hidden = true;
+  $('#titulo').textContent = titulo; $('#atras').hidden = !atras; $('#menu').hidden = atras;
+  if (tab !== tabActual || animar) {
+    const a = ORDEN.indexOf(tabActual), z = ORDEN.indexOf(tab);
+    if (animar === 'tab') animar = a < 0 || z < 0 || a === z ? 'sube' : z > a ? 'der' : 'izq';
+    if (tab) tabActual = tab;
+  }
+  $$('#tabs a').forEach(a => { const on = a.dataset.t === tab; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  barraColor();
+  const v = vista(); v.innerHTML = html; v.classList.remove('der', 'izq', 'sube', 'entra', 'sale');
+  if (animar) { void v.offsetWidth; v.classList.add(hoja && animar !== 'sale' ? 'sube' : animar); animar = ''; }
 }
 let alSalir = null; // lo que haya que guardar antes de cambiar de pantalla
-function navegar() {
-  if (alSalir) { const f = alSalir; alSalir = null; f(); }
+/* Al volver atrás, cada pantalla aparece donde se dejó */
+let paso = 0, lugares = new Map(), claveAhora = '';
+function navegar(ev) {
+  if (alSalir) { const f = alSalir; alSalir = null; f(true); }
+  if (claveAhora) lugares.set(claveAhora, scrollYPrevio);
+  const n = history.state?.n, vuelve = n !== undefined && n < paso, repite = n === paso;
+  if (n === undefined) { paso++; history.replaceState({ n: paso }, ''); } else paso = n;
+  claveAhora = String(paso);
   const { partes, q } = ruta();
   const [a, b, c] = partes;
   cerrarPanel();
-  window.scrollTo(0, 0);
-  const r = !a ? () => vInicio()
-    : a === 'escribir' ? () => vEditor(q.get('tipo') || 'normal', b, q.get('fecha'), q.get('c') || 'test')
+  const esTab = !b && ['', 'temas', 'listas', 'calendario', 'graficas', 'historial'].includes(a || '');
+  animar = !ev || repite ? '' : esTab && !vuelve ? 'tab' : vuelve ? 'sale' : 'entra';
+  const r = !a || a === 'historial' ? () => vInicio(q)
+    : a === 'escribir' ? () => vEditor(q.get('tipo') || 'normal', b, q.get('fecha'), q.get('c') || 'test', q.has('nueva'))
     : a === 'entrada' ? () => vEntrada(b, q.get('f'))
-    : a === 'historial' ? () => vHistorial(q)
     : a === 'calendario' ? () => /^\d{4}$/.test(b || '') ? vAnio(b) : vCalendario(b)
     : a === 'dia' ? () => vDia(b)
     : a === 'notas' ? () => vNotas()
-    : a === 'nota' ? () => vNota(b)
+    : a === 'nota' ? () => vNota(b, q.has('nueva'))
     : a === 'graficas' ? () => vGraficas()
     : a === 'ajustes' ? () => vAjustes()
     : a === 'items' ? () => vItems(b || 'test')
@@ -529,76 +596,175 @@ function navegar() {
     : a === 'tema' ? () => c === 'buscar' ? vTemaBuscar(b) : vTema(b)
     : a === 'listas' ? () => vListas()
     : a === 'lista' ? () => vLista(b)
-    : a === 'mas' ? () => vMas()
     : a === 'sucesos' ? () => vSucesos()
     : a === 'suceso' ? () => vSuceso(b)
     : a === 'comparar' ? () => vComparar(b)
     : a === 'compartir' ? () => vCompartir()
     : a === 'medidas' ? () => vMedidas()
-    : () => vInicio();
-  renderActual = r; r();
+    : a === 'privado' ? () => vPrivado()
+    : a === 'guias' ? () => vGuias()
+    : () => vInicio(q);
+  renderActual = r;
+  const y = vuelve ? lugares.get(claveAhora) || 0 : 0; altura = y;
+  r(); altura = 0;
+  scrollTo(0, y); scrollYPrevio = y;
+}
+let scrollYPrevio = 0, altura = 0;
+addEventListener('scroll', () => { scrollYPrevio = scrollY; document.body.classList.toggle('baja', scrollY > 150); if (document.body.classList.contains('portada')) barraColor(scrollY > 150 ? '' : ESCENA[escena()]); }, { passive: true });
+
+/* ---- paneles: se cierran con el gesto de volver del móvil ---- */
+function alAtras(fn) { if (!('CloseWatcher' in window)) return () => {}; try { const w = new CloseWatcher(); w.onclose = fn; return () => { w.onclose = null; w.destroy(); }; } catch { return () => {}; } }
+function quitarPanel(d) { d.classList.add('sale'); setTimeout(() => d.remove(), 170); }
+/** Panel que sube desde abajo. fn(caja, cerrar) lo monta */
+function panel(titulo, html, fn = () => {}) {
+  cerrarPanel();
+  const d = document.createElement('div'); d.className = 'panelsel'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', titulo);
+  d.innerHTML = `<div class="caja"><b class="pt">${esc(titulo)}</b>${html}</div>`; document.body.appendChild(d);
+  let hecho = false; const cerrar = () => { if (hecho) return; hecho = true; cerrarPanelSel = null; suelta(); quitarPanel(d); }, suelta = alAtras(cerrar);
+  cerrarPanelSel = cerrar; d.addEventListener('click', ev => { if (ev.target === d) cerrar(); }); d.addEventListener('keydown', ev => { if (ev.key === 'Escape') cerrar(); });
+  fn(d, cerrar); return cerrar;
+}
+function abrirCajon() {
+  cerrarPanel();
+  const d = document.createElement('div'); d.className = 'cajon'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Menú');
+  const L = [['notas', 'Notas'], ['cuestionarios', 'Cuestionarios'], ['guias', 'Guías para escribir'], ['sucesos', 'Sucesos'], ['compartir', 'Compartir'], ['comparar', 'Comparar'], ['medidas', 'Qué registro cada día'], ['privado', 'Privado'], ['ajustes', 'Ajustes']];
+  d.innerHTML = `<nav class="lat"><div class="lcab" style="--img:url(i/esc-${escena()}.webp)"><b>Diario</b></div>${L.map(([h, n]) => `<a href="#/${h}">${im(h)}<span>${n}</span></a>`).join('')}${!cfg.u ? '<p class="falta">Sin conectar con Google. Abre tu enlace de emparejamiento.</p>' : $('#menu').classList.contains('mal') ? `<p class="falta">Hay ${S.cola} ${S.cola === 1 ? 'cambio' : 'cambios'} sin subir. Siguen guardados en el móvil.</p>` : ''}</nav>`;
+  document.body.appendChild(d);
+  let hecho = false; const cerrar = () => { if (hecho) return; hecho = true; cerrarPanelSel = null; suelta(); quitarPanel(d); }, suelta = alAtras(cerrar);
+  cerrarPanelSel = cerrar; d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('a')) cerrar(); }); d.addEventListener('keydown', ev => { if (ev.key === 'Escape') cerrar(); });
+  let x0 = null; d.addEventListener('touchstart', ev => { x0 = ev.touches[0].clientX; }, { passive: true }); d.addEventListener('touchend', ev => { if (x0 !== null && ev.changedTouches[0].clientX < x0 - 60) cerrar(); x0 = null; }, { passive: true });
+  $('a', d).focus({ preventScroll: true });
 }
 
 /* ---------- vistas ---------- */
+const ESCENA = { alba: '#6672be', dia: '#4585d2', tarde: '#363877', noche: '#0f1436' };
+const escena = (h = new Date().getHours()) => h >= 6 && h < 10 ? 'alba' : h >= 10 && h < 18 ? 'dia' : h >= 18 && h < 21 ? 'tarde' : 'noche';
+const lecturas = id => S.entradas.get('lectura-' + id)?.datos?.veces || [];
+/** Entrada en el listado: lo general de ese día. El texto solo asoma, por la palabra encontrada, cuando se busca */
 function filaEntrada(e, q) {
-  let resumen = e.texto || '';
-  if (e.tipo === 'experimento') resumen = e.datos?.prediccion || '';
-  if (e.tipo === 'test' && !resumen) resumen = Object.values(e.datos?.respuestas || {}).find(a => a.type === 'text')?.value || '';
-  if (q) {
-    const i = norm(resumen).indexOf(norm(q).split(/\s+/)[0]);
-    if (i > 60) resumen = '…' + resumen.slice(i - 40);
+  const r = regDia(e.fecha), an = r.animo, d = e.fecha ? fechaDe(e.fecha) : null, nf = (e.fotos || []).length, nl = lecturas(e.id).length, np = palabrasDe(e);
+  const fs = fragmentosDe(e.id), ts = [...new Set(fs.flatMap(f => f.datos.temas))].filter(t => !oculto('tema', t)).map(t => S.entradas.get(t)).filter(t => t && !t.borrado), et = (e.etiquetas || []).filter(t => !oculto('etiqueta', t));
+  const pend = fs.some(esPendiente) || (e.tipo === 'experimento' && e.estado === 'abierto');
+  let res = '';
+  if (q) { const t = [textoDe(e), e.datos?.prediccion, e.datos?.hechos, ...Object.values(e.datos?.respuestas || {}).filter(a => a.type === 'text').map(a => a.value)].filter(Boolean).join(' ').replace(/\s+/g, ' '), i = norm(t).indexOf(norm(q).split(/\s+/)[0]); if (i >= 0) res = (i > 40 ? '…' : '') + t.slice(Math.max(0, i - 40), i + 90) + '…'; }
+  const datos = NUMS.filter(m => hay(r[m.k])).map(m => `<span class="dato">${m.esc ? `<i style="${cielo(r[m.k])}">${esc(r[m.k])}</i>` : ''}${esc(nombreMed(m.k))}${m.esc ? '' : ' ' + dec(+r[m.k]) + uni(m)}</span>`).join('');
+  const pal = lasPalabras(r.siento);
+  return `<a class="ent dia" href="#/entrada/${esc(e.id)}" aria-label="${esc(tituloFecha(e.fecha))}"><span class="fch${hay(an) ? ' con' : ''}"${hay(an) ? ` style="${cielo(an)}"` : ''}><small>${d ? LETRAS[d.getDay()] : ''}</small><b>${d ? d.getDate() : '–'}</b><small>${d ? MESES[d.getMonth()].slice(0, 3) + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + String(d.getFullYear()).slice(2)) : ''}</small></span><span class="cu">
+    ${e.tipo !== 'normal' ? `<span class="tipo">${esc(nombreTipo(e))}</span>` : ''}
+    <span class="gen">${np ? `<span>${nPal(np)}</span>` : ''}${e.lugar ? `<span class="lug">${esc(e.lugar.split(',')[0])}</span>` : ''}</span>
+    ${res ? `<span class="res">${esc(res)}</span>` : ''}
+    ${datos ? `<span class="datos">${datos}</span>` : ''}
+    ${pal.length || et.length || ts.length ? `<span class="chips">${ts.map(t => `<span class="chip tm" style="--h:${+t.datos.h || 0}">${esc(t.datos.nombre)}</span>`).join('')}${et.map(t => `<span class="chip">${esc(t)}</span>`).join('')}${pal.slice(0, 4).map(w => `<span class="chip sent" style="--c:${CIELO[grupoDe(w)?.[1] ?? 5]}">${esc(w)}</span>`).join('')}</span>` : ''}</span>
+    <span class="sen">${nf ? `<span class="mini" data-mini="${esc(e.fotos[0])}" aria-label="${nf === 1 ? '1 foto' : nf + ' fotos'}">${im('foto')}${nf > 1 ? `<b>${nf}</b>` : ''}</span>` : ''}${pend ? `<span aria-label="Tiene algo pendiente">${im('pendiente', 'p')}</span>` : ''}${nl ? `<span class="nl" aria-label="Leída ${vecesTxt(nl)}">${im('leida', 'p')}${nl}</span>` : ''}</span></a>`;
+}
+/** Miniaturas del listado: se hacen una vez y se guardan aparte, para no abrir la foto entera */
+async function miniaturas(raiz) {
+  for (const s of $$('[data-mini]:not(.ya)', raiz)) {
+    s.classList.add('ya'); const id = (await meta('fotosSubidas'))?.[s.dataset.mini] || s.dataset.mini;
+    try {
+      let m = (await idbGet('fotos', 'mini:' + id))?.dataUrl;
+      if (!m) { const f = await idbGet('fotos', id); if (!f) continue; const i = new Image(); i.src = f.dataUrl; await i.decode(); const c = document.createElement('canvas'), l = Math.min(i.width, i.height); c.width = c.height = 128; c.getContext('2d').drawImage(i, (i.width - l) / 2, (i.height - l) / 2, l, l, 0, 0, 128, 128); m = c.toDataURL('image/jpeg', .8); await idbPut('fotos', { id: 'mini:' + id, dataUrl: m }); }
+      $('.i3', s).outerHTML = `<img class="fmini" src="${m}" alt="" width="52" height="52">`;
+    } catch {}
   }
-  resumen = resumen.replace(/\s+/g, ' ').trim().slice(0, 500);
-  const abierto = e.tipo === 'experimento' && e.estado === 'abierto';
-  const an = regDia(e.fecha).animo, d = e.fecha ? fechaDe(e.fecha) : null;
-  return `<a class="ent dia" href="#/entrada/${esc(e.id)}" aria-label="${esc(tituloFecha(e.fecha))}"><span class="fch"${hay(an) ? ` style="${cielo(an)}"` : ''}><small>${d ? LETRAS[d.getDay()] : ''}</small><b>${d ? d.getDate() : '–'}</b><small>${d ? MESES[d.getMonth()].slice(0, 3) + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + String(d.getFullYear()).slice(2)) : ''}</small></span><span class="cu">
-    ${e.tipo !== 'normal' ? `<span class="tipo${abierto ? ' abierto' : ''}">${esc(nombreTipo(e))}${abierto ? ', abierto' : ''}</span>` : ''}
-    ${resumen && V.previa !== '0' ? `<span class="res">${esc(resumen)}</span>` : ''}
-    ${!resumen && (e.fotos || []).length ? `<span class="res mute">${e.fotos.length === 1 ? '1 foto' : e.fotos.length + ' fotos'}, sin texto</span>` : ''}
-    ${V.previa === '0' ? `<span class="res"><b>${esc(tituloFecha(e.fecha))}</b></span>` : ''}
-    ${(e.etiquetas || []).length ? `<span class="chips">${e.etiquetas.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</span>` : ''}</span></a>`;
-
 }
-
-/** Últimas 18 semanas: un cuadro por día, más intenso cuanto más se escribió */
-function mosaico(hoy) {
-  const w = new Map(); for (const e of vivas()) w.set(e.fecha, (w.get(e.fecha) || 0) + palabrasDe(e));
-  const lunes = masDias(hoy, -((fechaDe(hoy).getDay() + 6) % 7)); let h = '';
-  for (let s = 17; s >= 0; s--) for (let d = 0; d < 7; d++) { const f = masDias(lunes, d - s * 7), n = w.get(f) || 0; h += `<i class="${f > hoy ? 'x' : n ? 'n' + (n < 250 ? 1 : n < 700 ? 2 : n < 1500 ? 3 : 4) : ''}${f === hoy ? ' h' : ''}"></i>`; }
-  return `<div class="mosaico" aria-hidden="true">${h}</div>`;
-}
-function vInicio() {
-  const hoy = diaDiario();
-  const todas = ordenadas(), dias = diasEscritos();
-  const abiertos = todas.filter(e => e.tipo === 'experimento' && e.estado === 'abierto');
+const ORDENES = { nuevas: 'Más recientes primero', antiguas: 'Más antiguas primero', editadas: 'Última edición', largas: 'Más largas primero' };
+const enOrden = l => V.orden === 'antiguas' ? l.reverse() : V.orden === 'editadas' ? l.sort((a, b) => String(b.editado || b.creado).localeCompare(String(a.editado || a.creado))) : V.orden === 'largas' ? l.map(e => [palabrasDe(e), e]).sort((a, b) => b[0] - a[0]).map(x => x[1]) : l;
+let hechas = { clave: '', n: 0 }; // cuántas entradas se habían ido abriendo, para volver al mismo sitio
+function vInicio(q = new URLSearchParams()) {
+  const hoy = diaDiario(), todas = ordenadas(), dias = diasEscritos(), fh = fechaDe(hoy), an = regDia(hoy).animo;
+  const F = { q: q.get('q') || '', et: q.get('etiqueta') || '', tipo: q.get('tipo') || '', tema: q.get('tema') || '', leer: q.get('leer') || '', mes: q.get('mes') || '' };
+  const deHoy = todas.find(e => e.fecha === hoy && e.tipo === 'normal');
   const mesAtras = n => { const h = fechaDe(hoy), d = new Date(h.getFullYear(), h.getMonth() - n, 1); d.setDate(Math.min(h.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return iso(d); };
-  const hace = [[1, 'Hace un mes'], [6, 'Hace seis meses'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [n * 12, n === 1 ? 'Hace un año' : 'Hace ' + n + ' años'])].flatMap(([n, t]) => { const f = mesAtras(n), l = todas.filter(e => e.fecha === f && e.texto); return l.length ? [[t, l]] : []; });
-  const hoyYa = todas.filter(e => e.fecha === hoy);
-  const animoHoy = regDia(hoy).animo, fh = fechaDe(hoy);
-  poner('Diario', `
-    <section class="hoysec"><p class="hd">${DIAS[fh.getDay()]}</p><p class="hf">${tituloFecha(hoy)}</p>
-      <button class="prim grande" id="nueva">${IC.lapiz}<span>${hoyYa.some(e => e.texto) ? 'Escribir otra entrada' : 'Escribir'}</span></button>
-      ${medidaActiva(MED.animo) ? `<div class="ani"><div class="cab"><span>Ánimo de hoy</span><a href="#/dia/${hoy}">Registrar más</a></div><div class="pasos" id="ani">${CIELO.map((c, n) => `<button type="button" data-v="${n}" aria-label="Ánimo ${n}: ${esc(definicion('animo', n))}" aria-pressed="${String(animoHoy) === String(n)}" style="--c:${c};--t:${n < 4 ? '#fff' : '#171b3a'}">${n}</button>`).join('')}</div><p class="def" id="anid">${hay(animoHoy) ? esc(definicion('animo', animoHoy)) : ''}</p><a class="comphoy" id="comph" href="#/comparar/animo"${hay(animoHoy) ? '' : ' hidden'}>Comparar con otros días</a></div>` : ''}</section>
-    ${dias.size ? `<a class="mos" href="#/calendario" aria-label="${dias.size} días escritos. Abrir el calendario"><p class="cuenta"><b>${nNum(dias.size)}</b> ${dias.size === 1 ? 'día escrito' : 'días escritos'}<span class="mute">${diasEscritos(hoy.slice(0, 7)).size} este mes</span></p>${mosaico(hoy)}<p class="mute peq mpie">Desde el ${tituloFecha([...dias].sort()[0]).slice(2)}. Cuanto más intenso, más escribiste.</p></a>` : ''}
-    <div class="plantillas">
-      ${cuests().filter(c => c.activo).map(c => `<button data-c="${esc(c.id)}">${IC.test}<b>${esc(c.nombre || 'Sin nombre')}</b>${c.desc ? `<span class="mute peq">${esc(c.desc)}</span>` : ''}</button>`).join('')}
-      <button data-tipo="experimento">${IC.ojo}<b>Experimento</b><span class="mute peq">Predicción antes, hechos después</span></button>
-    </div>
-    ${hoyYa.length ? `<h2>Hoy</h2>${hoyYa.map(e => filaEntrada(e)).join('')}` : ''}
-    ${abiertos.length ? `<h2>Experimentos abiertos</h2>${abiertos.map(e => filaEntrada(e)).join('')}` : ''}
-    ${hace.map(([t, l]) => `<h2>${t}</h2>${l.map(e => filaEntrada(e)).join('')}`).join('')}
-    ${todas.filter(e => e.texto).length > 9 ? `<button class="releer" id="azar">${IC.azar}<span>Releer un día al azar</span></button>` : ''}
-    <h2>Últimas</h2>
-    ${todas.filter(e => e.fecha !== hoy).slice(0, 5).map(e => filaEntrada(e)).join('') || '<p class="vacio">Aún no hay entradas.</p>'}
-  `, { tab: 'inicio' });
-  $('#ani') && ($('#ani').onclick = async ev => {
-    const b = ev.target.closest('[data-v]'); if (!b) return; const v = regDia(hoy).animo === b.dataset.v ? '' : b.dataset.v;
-    await guardarDia(hoy, { animo: v }); $$('#ani button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); $('#anid').textContent = hay(v) ? definicion('animo', v) : ''; $('#comph').hidden = !hay(v);
-  });
-  $('#azar') && ($('#azar').onclick = () => { const l = todas.filter(e => e.texto && e.fecha < masDias(hoy, -14)); location.hash = '#/entrada/' + l[Math.floor(Math.random() * l.length)].id; });
-  $('#nueva').onclick = () => location.hash = '#/escribir?tipo=normal';
+  const hace = [[1, 'Hace un mes'], [6, 'Hace seis meses'], ...Array.from({ length: 60 }, (_, i) => [(i + 1) * 12, i ? 'Hace ' + (i + 1) + ' años' : 'Hace un año'])].flatMap(([n, t]) => { const f = mesAtras(n), e = todas.find(e => e.fecha === f && e.texto); return e ? [[t, e]] : []; });
+  poner('Diario', `<div class="arriba">
+    <section class="cielo ${escena()}"><div class="fondo" style="background-image:url(i/esc-${escena()}.webp)"></div><div class="cz"><p class="hd">${DIAS[fh.getDay()]}</p><p class="hf">${fh.getDate()} de ${MESES[fh.getMonth()]}</p></div>
+      ${dias.size ? `<p class="hc"><span><b>${diasEscritos(hoy.slice(0, 7)).size}</b> días escritos este mes</span><span><b>${nNum(dias.size)}</b> en total</span></p>` : ''}</section>
+    <div class="lanza"><button class="prim grande" id="nueva">${im('escribir')}<span>${deHoy ? 'Seguir con la entrada de hoy' : 'Escribir'}</span></button>
+      <div class="rapidos">${deHoy ? '<button id="otra">Otra entrada</button>' : ''}<button id="guia">${im('guias')}Con una guía</button>${cuests().filter(c => c.activo).map(c => `<button data-c="${esc(c.id)}">${im('cuestionarios')}${esc(c.nombre || 'Sin nombre')}</button>`).join('')}</div>
+      <a class="como" href="#/dia/${hoy}">${hay(an) ? `${im('c' + Math.round(+an))}<span><b>Ánimo ${esc(an)}</b>${esc(definicion('animo', an))}</span>` : `${im('dia')}<span><b>¿Cómo estás?</b>Responder ahora, sin escribir</span>`}</a></div>
+    ${hace.length || todas.length > 9 ? `<div class="hace">${hace.map(([t, e]) => `<a href="#/entrada/${esc(e.id)}"><small>${t}</small><b>${esc(tituloFecha(e.fecha))}</b></a>`).join('')}<button id="azar">${im('azar')}<span>Releer un día al azar</span></button></div>` : ''}</div>
+    <div class="busca"><input type="search" id="buscar" placeholder="Buscar" value="${esc(F.q)}" aria-label="Buscar en el diario" enterkeyhint="search"><button id="filtros">Filtrar</button></div>
+    <div class="chips" id="activos"></div><p class="mute peq" id="cuenta" hidden></p><div id="lista"></div><div id="fin"></div>`, { tab: 'inicio' });
+  let res = [], n = 0, mes = '', clave = '';
+  const filtra = () => {
+    const ps = norm(F.q).split(/\s+/).filter(Boolean);
+    return todas.filter(e => {
+      if (F.et && !(e.etiquetas || []).includes(F.et)) return false;
+      if (F.mes && !e.fecha.startsWith(F.mes)) return false;
+      if (F.tipo === 'fotos') { if (!(e.fotos || []).length) return false; }
+      else if (F.tipo === 'pendiente') { if (!(e.tipo === 'experimento' && e.estado === 'abierto') && !fragmentosDe(e.id).some(esPendiente)) return false; }
+      else if (F.tipo && e.tipo !== F.tipo) return false;
+      if (F.tema && !fragmentosDe(e.id).some(f => f.datos.temas.includes(F.tema))) return false;
+      if (F.leer && !lecturas(e.id).length !== (F.leer === 'no')) return false;
+      if (!ps.length) return true;
+      const h = norm([textoDe(e), (e.etiquetas || []).filter(t => !oculto('etiqueta', t)).join(' '), e.lugar, tituloFecha(e.fecha), e.fecha ? fechaLarga(e.fecha) : '', e.datos?.prediccion, e.datos?.hechos, ...Object.values(e.datos?.respuestas || {}).map(a => a.type === 'text' ? a.value : '')].join(' '));
+      return ps.every(p => h.includes(p));
+    });
+  };
+  const mas = c => {
+    let h = ''; const porMes = V.orden === 'nuevas' || V.orden === 'antiguas';
+    for (const e of res.slice(n, n + c)) { const m = e.fecha.slice(0, 7); if (porMes && m !== mes) { mes = m; h += `<div class="mes">${MESES[+m.slice(5) - 1]} ${m.slice(0, 4)}</div>`; } h += filaEntrada(e, F.q); }
+    n = Math.min(res.length, n + c); hechas = { clave, n }; $('#lista').insertAdjacentHTML('beforeend', h); miniaturas($('#lista'));
+  };
+  const pintar = primera => {
+    const con = [F.et && ['et', F.et], F.tipo && ['tipo', { normal: 'Entradas', test: 'Cuestionarios', experimento: 'Experimentos', fotos: 'Con fotos', pendiente: 'Con algo pendiente' }[F.tipo]], F.tema && ['tema', S.entradas.get(F.tema)?.datos?.nombre], F.leer && ['leer', F.leer === 'no' ? 'Sin leer' : 'Leídas'], F.mes && ['mes', MESES[+F.mes.slice(5) - 1] + ' ' + F.mes.slice(0, 4)]].filter(Boolean);
+    const hay = con.length || F.q; clave = JSON.stringify(F) + V.orden;
+    $('.arriba').hidden = !!hay; document.body.classList.toggle('portada', !hay); if (!hay && scrollY < 150) barraColor(ESCENA[escena()]); else barraColor();
+    $('#activos').innerHTML = con.map(([k, t]) => `<button class="chip on" data-quita="${k}">${esc(t)} <span class="x">×</span></button>`).join('');
+    res = enOrden(filtra()); n = 0; mes = ''; $('#lista').innerHTML = '';
+    $('#cuenta').hidden = !hay; $('#cuenta').textContent = res.length + (res.length === 1 ? ' entrada' : ' entradas') + ', ' + nPal(res.reduce((a, e) => a + palabrasDe(e), 0));
+    if (!res.length) $('#lista').innerHTML = `<p class="vacio">${hay ? 'Ninguna entrada con estos filtros.' : 'Tu primera entrada aparecerá aquí.'}</p>`;
+    mas(primera && altura && hechas.clave === clave ? Math.max(20, hechas.n) : 20);
+    const p = new URLSearchParams(); for (const [k, v] of [['q', F.q], ['etiqueta', F.et], ['tipo', F.tipo], ['tema', F.tema], ['leer', F.leer], ['mes', F.mes]]) if (v) p.set(k, v);
+    if (!primera) history.replaceState(history.state, '', '#/' + (p.toString() ? '?' + p : ''));
+  };
+  pintar(true);
+  const ob = new IntersectionObserver(es => { if (!$('#fin')) return ob.disconnect(); if (es.some(x => x.isIntersecting) && n < res.length) { mas(30); ob.unobserve($('#fin')); ob.observe($('#fin')); } }, { rootMargin: '900px' }); ob.observe($('#fin'));
+  let t; $('#buscar').addEventListener('input', ev => { clearTimeout(t); t = setTimeout(() => { if (!$('#buscar')) return; F.q = ev.target.value.trim(); pintar(); if (F.q) scrollTo(0, 0); }, 180); });
+  $('#activos').onclick = ev => { const b = ev.target.closest('[data-quita]'); if (b) { F[b.dataset.quita] = ''; pintar(); } };
+  $('#filtros').onclick = () => {
+    const g = (k, t, l) => l.length ? `<p class="gt">${t}</p><div class="chips">${l.map(([v, n, h]) => `<button class="chip${h !== undefined ? ' tm' : ''}"${h !== undefined ? ` style="--h:${h}"` : ''} data-k="${k}" data-v="${esc(v)}" aria-pressed="${F[k] === v}">${esc(n)}</button>`).join('')}</div>` : '';
+    panel('Filtrar', `<div class="fil">${g('tipo', 'Qué', [['normal', 'Entradas'], ['test', 'Cuestionarios'], ['experimento', 'Experimentos'], ['pendiente', 'Con algo pendiente'], ['fotos', 'Con fotos']])}${g('leer', 'Lectura', [['no', 'Sin leer'], ['si', 'Leídas']])}${g('et', 'Etiquetas', etiquetasUsadas().map(t => [t, t]))}${g('tema', 'Temas', temas().map(t => [t.id, t.datos.nombre, +t.datos.h || 0]))}<label for="fmes">Mes</label><input type="month" id="fmes" value="${F.mes}" max="${hoy.slice(0, 7)}"></div><button class="prim" data-si>Ver entradas</button>`, (d, cerrar) => {
+      d.addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if (b) { const { k, v } = b.dataset; F[k] = F[k] === v ? '' : v; $$(`[data-k="${k}"]`, d).forEach(x => x.setAttribute('aria-pressed', x.dataset.v === F[k])); pintar(); } if (ev.target.closest('[data-si]')) { cerrar(); scrollTo(0, 0); } });
+      $('#fmes', d).onchange = ev => { F.mes = ev.target.value; pintar(); };
+    });
+  };
+  $('#azar') && ($('#azar').onclick = () => { const l = todas.filter(e => e.texto && e.fecha < masDias(hoy, -14)); if (l.length) location.hash = '#/entrada/' + l[Math.floor(Math.random() * l.length)].id; });
+  $('#nueva').onclick = () => location.hash = deHoy ? '#/escribir/' + deHoy.id : '#/escribir?tipo=normal';
+  $('#otra') && ($('#otra').onclick = () => location.hash = '#/escribir?tipo=normal');
+  $('#guia').onclick = () => elegirGuia(g => { guiaPedida = g; location.hash = deHoy ? '#/escribir/' + deHoy.id : '#/escribir?tipo=normal'; });
   $$('[data-c]').forEach(b => b.onclick = () => location.hash = '#/escribir?tipo=test&c=' + encodeURIComponent(b.dataset.c));
-  $$('[data-tipo]').forEach(b => b.onclick = () => location.hash = '#/escribir?tipo=' + b.dataset.tipo);
+}
+
+/* ---- guías: preguntas a la vista mientras se escribe. Nunca se meten en el texto ---- */
+const GUIAS = [
+  { id: 'gracias', n: 'Dar gracias', d: 'Lo bueno que ha habido', p: ['¿Qué tres cosas de hoy agradeces?', '¿Quién tuvo que ver en alguna de ellas?', '¿Qué hiciste tú para que pasara?', '¿Qué das por hecho y echarías de menos?'] },
+  { id: 'oracion', n: 'Oración', d: 'Hablar con Dios, o en silencio', p: ['¿Por qué quieres dar gracias?', '¿Por quién quieres pedir?', '¿Qué te pesa y quieres soltar?', '¿Qué te ha quedado de este rato en silencio?'] },
+  { id: 'compromiso', n: 'Compromiso', d: 'Algo que vas a hacer', p: ['¿Qué vas a hacer, en concreto?', '¿Cuándo y dónde?', '¿Qué puede impedirlo, y qué harás si pasa?', 'Toca «Compromiso», abajo, en ese párrafo. Te lo enseñaré la próxima vez que escribas.'] },
+  { id: 'experimento', n: 'Experimento', d: 'Comprobar lo que crees que pasará', p: ['¿Qué crees que va a pasar? Dilo de forma que se pueda comprobar.', '¿Hasta qué punto lo crees?', '¿Qué vas a hacer para comprobarlo, y cuándo?', 'Toca «Experimento», abajo, en ese párrafo. Te lo enseñaré la próxima vez que escribas.'] },
+  { id: 'hondo', n: 'Algo que me pesa', d: 'Ir más allá de lo que pasó', p: ['¿Qué pasó? Solo los hechos.', '¿Qué sentiste, y dónde lo notaste en el cuerpo?', '¿Qué pensaste en ese momento?', '¿Qué otra explicación puede haber?', '¿Qué necesitas ahora? Puedes parar cuando quieras.'] },
+  { id: 'evito', n: 'Lo que evito', d: 'Lo que dejo para otro día', p: ['¿Qué llevas tiempo sin querer mirar o hacer?', '¿Qué temes que pase si lo haces?', '¿Qué te cuesta no hacerlo?', '¿Cuál es el paso más pequeño que podrías dar?'] },
+  { id: 'personas', n: 'Personas', d: 'Con quién estoy y cómo', p: ['¿Con quién has estado y cómo te quedaste después?', '¿Qué hizo alguien por ti? ¿Y tú por alguien?', '¿Hay algo que quieras decirle a alguien?', '¿A quién echas de menos?'] },
+  { id: 'carta', n: 'Carta que no envío', d: 'A alguien, o a mí', p: ['¿A quién le escribes?', '¿Qué no le has dicho nunca?', '¿Qué te gustaría que entendiera?', '¿Cómo quieres despedirte de esta carta?'] },
+  { id: 'objetivos', n: 'Hacia dónde voy', d: 'Lo importante, con distancia', p: ['¿Qué ha sido importante este último mes?', '¿En qué se nota, o no, que lo es para ti?', '¿Qué te gustaría leer aquí dentro de un año?', '¿Qué harías distinto esta semana?'] },
+];
+const guias = () => [...GUIAS, ...(ajustes().guias || []).map(g => ({ ...g, propia: true, d: g.p.length + (g.p.length === 1 ? ' pregunta' : ' preguntas') }))];
+let guiaPedida = null;
+const tarjetaGuia = g => `<button type="button" class="guia" data-g="${esc(g.id)}">${im(g.propia ? 'propia' : g.id)}<span><b>${esc(g.n)}</b><small>${esc(g.d)}</small></span></button>`;
+function elegirGuia(fn) { panel('¿Sobre qué quieres escribir?', `<div class="guias">${guias().map(tarjetaGuia).join('')}</div>`, (d, cerrar) => d.addEventListener('click', ev => { const b = ev.target.closest('[data-g]'); if (b) { cerrar(); fn(guias().find(g => g.id === b.dataset.g)); } })); }
+function vGuias() {
+  poner('Guías para escribir', `<p class="mute" style="margin-top:0">Preguntas que se quedan a la vista mientras escribes. No se añaden a tu texto.</p><div class="guias">${guias().map(tarjetaGuia).join('')}</div><button class="nuevo" id="ng" style="margin-top:12px">＋ Nueva guía</button>`, { atras: true });
+  const editar = g => panel(g ? g.n : 'Nueva guía', g && !g.propia ? `<ul class="preg">${g.p.map(p => `<li>${esc(p)}</li>`).join('')}</ul><button class="prim" data-usar>Escribir con esta guía</button>`
+    : `<label for="gn">Nombre</label><input id="gn" value="${esc(g?.n || '')}" autocomplete="off"><label for="gp">Preguntas, una por línea</label><textarea id="gp" rows="6"></textarea><div class="fila">${g ? '<button class="peligro" data-borrar>Borrar</button><button data-usar>Usar</button>' : ''}<button class="prim" data-guardar>Guardar</button></div>`, (d, cerrar) => {
+      if ($('#gp', d)) $('#gp', d).value = (g?.p || []).join('\n');
+      const usar = $('[data-usar]', d), bor = $('[data-borrar]', d), gua = $('[data-guardar]', d), otras = () => (ajustes().guias || []).filter(x => x.id !== g?.id);
+      if (usar) usar.onclick = () => { cerrar(); guiaPedida = g; location.hash = '#/escribir?tipo=normal'; };
+      if (bor) seguro(bor, async () => { cerrar(); await guardarAjustes({ guias: otras() }); vGuias(); });
+      if (gua) gua.onclick = async () => { const n = $('#gn', d).value.trim(), p = $('#gp', d).value.split('\n').map(x => x.trim()).filter(Boolean); if (!n || !p.length) { aviso(n ? 'Escribe al menos una pregunta' : 'Escribe un nombre'); return; } cerrar(); await guardarAjustes({ guias: [...otras(), { id: g?.id || rid(), n, p }] }); vGuias(); };
+    });
+  $('.guias').onclick = ev => { const b = ev.target.closest('[data-g]'); if (b) editar(guias().find(g => g.id === b.dataset.g)); };
+  $('#ng').onclick = () => editar(null);
 }
 
 /* ---------- filas propias: tema, fragmento, lista, idea, cuestionario ----------
@@ -607,6 +773,7 @@ function vInicio() {
 const deTipo = t => [...S.entradas.values()].filter(e => e.tipo === t && !e.borrado);
 const nuevaFila = (tipo, fecha, datos, texto = '') => ({ ...filaVacia(tipo + '-' + rid(), tipo, fecha), datos, texto });
 async function guardarFila(o, cambios = {}) {
+  fragMemo = null;
   const n = { ...structuredClone(o), ...cambios, editado: new Date().toISOString() };
   if (o.sync && n.texto !== o.texto) n._textoNuevo = true;
   S.entradas.set(n.id, n); await encolar('entradas', n); return n;
@@ -630,7 +797,18 @@ const porNombre = (a, b) => String(a.datos.nombre).localeCompare(String(b.datos.
 
 /* ---- temas y fragmentos ---- */
 const TONOS = [165, 35, 260, 340, 205, 90, 15, 300, 185, 55];
-const temas = () => deTipo('tema').sort(porNombre);
+const temas = () => deTipo('tema').filter(t => !oculto('tema', t.id)).sort(porNombre);
+/* Temas especiales: lo que se marca con ellos queda pendiente y sale la próxima vez que se escribe */
+const ESPECIALES = {
+  'tema-experimento': { nombre: 'Experimento', h: 285, ic: 'experimento', r: { si: 'Se cumplió', parte: 'En parte', no: 'No se cumplió' } },
+  'tema-compromiso': { nombre: 'Compromiso', h: 28, ic: 'compromiso', r: { si: 'Hecho', parte: 'A medias', no: 'No lo hice' } },
+};
+function especial(id) { const t = S.entradas.get(id); if (t && !t.borrado) return t; const { nombre, h } = ESPECIALES[id]; return guardarYa({ ...(t || filaVacia(id, 'tema', diaDiario())), borrado: false, datos: { nombre, h, palabras: '' } }); }
+const especialDe = f => (f.datos.temas || []).find(t => ESPECIALES[t]);
+const esPendiente = f => !!especialDe(f) && !f.datos.resultado;
+const resultadoTxt = f => f.datos.resultado === 'x' ? 'Ya no importa' : ESPECIALES[especialDe(f)]?.r[f.datos.resultado] || '';
+const pendientes = () => deTipo('fragmento').filter(f => esPendiente(f) && entradaDe(f) && !oculto('tema', especialDe(f))).sort((a, b) => porFecha(entradaDe(a), entradaDe(b)));
+const cerrarPendiente = (f, res, en = '') => { const { resultado, resuelto, en: _, ...d } = f.datos; return guardarFila(f, { datos: res ? { ...d, resultado: res, resuelto: new Date().toISOString(), en } : d }); };
 function crearTema(nombre) {
   nombre = nombre.trim(); const ya = temas().find(t => norm(t.datos.nombre) === norm(nombre)); if (ya) return ya;
   const n = deTipo('tema').length;
@@ -646,17 +824,22 @@ function ubicar(f) {
   for (let i = t.indexOf(f.texto); i >= 0; i = t.indexOf(f.texto, i + 1)) if (mejor < 0 || Math.abs(i - ini) < Math.abs(mejor - ini)) mejor = i;
   return mejor < 0 ? null : { ini: mejor, fin: mejor + f.texto.length };
 }
-const entradaDe = f => { const e = S.entradas.get(f.datos.entrada); return e && !e.borrado ? e : null; };
-const fragmentosDe = id => deTipo('fragmento').filter(f => f.datos.entrada === id);
+const entradaDe = f => { const e = S.entradas.get(f.datos.entrada); return e && !e.borrado && !(V.discreto && (entradaPriv(e) || f.datos.temas.some(t => esPriv('tema', t)))) ? e : null; };
+let fragMemo = null; // índice por entrada; vale solo mientras se pinta una pantalla
+function fragmentosDe(id) {
+  if (!fragMemo) { fragMemo = new Map(); queueMicrotask(() => { fragMemo = null; }); for (const f of deTipo('fragmento')) (fragMemo.get(f.datos.entrada) || fragMemo.set(f.datos.entrada, []).get(f.datos.entrada)).push(f); }
+  return [...(fragMemo.get(id) || [])];
+}
 const fragmentosTema = id => deTipo('fragmento').filter(f => (f.datos.temas || []).includes(id) && entradaDe(f))
   .sort((a, b) => entradaDe(b).fecha.localeCompare(entradaDe(a).fecha) || entradaDe(b).creado.localeCompare(entradaDe(a).creado) || a.datos.ini - b.datos.ini);
 /** Quita espacios y saltos de los extremos de la marca (no del texto) */
 function recortar(t, ini, fin) { while (ini < fin && /\s/.test(t[ini])) ini++; while (fin > ini && /\s/.test(t[fin - 1])) fin--; return { ini, fin }; }
-async function crearFragmento(e, ini, fin, ts) {
+async function crearFragmento(e, ini, fin, ts, id) {
   const t = String(e.texto || ''); ({ ini, fin } = recortar(t, ini, fin)); if (fin <= ini) return null;
   const ya = fragmentosDe(e.id).find(f => { const u = ubicar(f); return u && u.ini === ini && u.fin === fin; });
   if (ya) return guardarFila(ya, { datos: { ...ya.datos, temas: [...new Set([...ya.datos.temas, ...ts])] } });
-  return guardarFila(nuevaFila('fragmento', e.fecha, { entrada: e.id, ini, fin, temas: [...ts] }, t.slice(ini, fin)));
+  const n = nuevaFila('fragmento', e.fecha, { entrada: e.id, ini, fin, temas: [...ts] }, t.slice(ini, fin)); if (id) n.id = id;
+  return guardarFila(n);
 }
 const ponerTemas = (f, ts) => guardarFila(f, ts.length ? { datos: { ...f.datos, temas: [...ts] } } : { borrado: true });
 
@@ -673,9 +856,9 @@ function elegirTemas(actuales = [], existente = false) {
       <div class="fila"><button type="button" data-no>Cancelar</button>${existente ? '<button type="button" class="peligro" data-quitar>Quitar marca</button>' : ''}<button type="button" class="prim" data-si>Listo</button></div></div>`;
     document.body.appendChild(d);
     const inp = $('input', d);
-    const pintar = () => { $('[data-ts]', d).innerHTML = temas().map(t => `<button type="button" class="chip tm" style="--h:${+t.datos.h || 0}" aria-pressed="${sel.has(t.id)}" data-t="${esc(t.id)}">${esc(t.datos.nombre)}</button>`).join('') || '<span class="mute peq">Aún no hay temas: crea el primero.</span>'; };
+    const pintar = () => { const l = [...Object.keys(ESPECIALES).filter(k => !oculto('tema', k)).map(k => ({ id: k, datos: ESPECIALES[k] })), ...temas().filter(t => !ESPECIALES[t.id])]; $('[data-ts]', d).innerHTML = l.map(t => `<button type="button" class="chip tm" style="--h:${+t.datos.h || 0}" aria-pressed="${sel.has(t.id)}" data-t="${esc(t.id)}">${t.datos.ic ? im(t.datos.ic, 'p') : ''}${esc(t.datos.nombre)}</button>`).join(''); };
     const crear = () => { if (!inp.value.trim()) return; const v = inp.value; inp.value = ''; sel.add(crearTema(v).id); pintar(); };
-    const fin = v => { cerrarPanelSel = null; d.remove(); if (foco?.isConnected && foco.matches('textarea')) foco.focus({ preventScroll: true }); ok(v); };
+    let hecho = false; const fin = v => { if (hecho) return; hecho = true; cerrarPanelSel = null; suelta(); quitarPanel(d); if (foco?.isConnected && foco.matches('textarea')) foco.focus({ preventScroll: true }); ok(v); }, suelta = alAtras(() => fin(null));
     cerrarPanelSel = fin;
     inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); crear(); } });
     d.addEventListener('keydown', ev => { if (ev.key === 'Escape') fin(null); });
@@ -684,7 +867,7 @@ function elegirTemas(actuales = [], existente = false) {
       const c = ev.target.closest('[data-t]'); if (c) { sel.has(c.dataset.t) ? sel.delete(c.dataset.t) : sel.add(c.dataset.t); pintar(); return; }
       if (ev.target.closest('[data-crear]')) { if (!inp.value.trim()) { aviso('Escribe el nombre del tema'); inp.focus(); } return crear(); }
       if (ev.target.closest('[data-quitar]')) return fin([]);
-      if (ev.target.closest('[data-si]')) { crear(); if (!sel.size) { aviso('Elige o crea un tema'); return; } fin([...sel]); }
+      if (ev.target.closest('[data-si]')) { crear(); if (!sel.size) { aviso('Elige o crea un tema'); return; } for (const k of sel) if (ESPECIALES[k]) especial(k); fin([...sel]); }
     });
     pintar();
   });
@@ -698,7 +881,7 @@ function pedirNombre(titulo, ejemplo) {
     d.innerHTML = `<form class="caja"><b>${esc(titulo)}</b><input type="text" placeholder="${esc(ejemplo)}" aria-label="Nombre" autocomplete="off" enterkeyhint="done"><p class="falta" role="alert" hidden>Escribe un nombre</p>
       <div class="fila"><button type="button" data-no>Cancelar</button><button type="submit" class="prim">Crear</button></div></form>`;
     document.body.appendChild(d);
-    const inp = $('input', d), fin = v => { cerrarPanelSel = null; d.remove(); ok(v); };
+    let hecho = false; const inp = $('input', d), fin = v => { if (hecho) return; hecho = true; cerrarPanelSel = null; suelta(); quitarPanel(d); ok(v); }, suelta = alAtras(() => fin(null));
     cerrarPanelSel = fin; inp.focus();
     inp.addEventListener('input', () => { $('.falta', d).hidden = true; });
     d.addEventListener('keydown', ev => { if (ev.key === 'Escape') fin(null); });
@@ -714,7 +897,7 @@ function pintarMarcado(el, t, ms) {
     const a = cortes[i], b = cortes[i + 1], s = t.slice(a, b), den = ms.filter(m => m.ini <= a && m.fin >= b);
     if (!den.length) { fr.append(s); continue; }
     const m = document.createElement('mark'), menor = den.reduce((x, y) => y.fin - y.ini < x.fin - x.ini ? y : x);
-    m.textContent = s; m.style.setProperty('--h', S.entradas.get(menor.temas?.[0])?.datos?.h ?? 165); if (menor.id) m.dataset.f = menor.id; fr.append(m);
+    m.textContent = s; m.style.setProperty('--h', S.entradas.get(menor.temas?.[0])?.datos?.h ?? ESPECIALES[menor.temas?.[0]]?.h ?? 165); if (menor.id) m.dataset.f = menor.id; fr.append(m);
   }
   el.replaceChildren(fr);
 }
@@ -771,11 +954,22 @@ function montarMarcas(txt, iniciales, alCambiar) {
     const ts = await elegirTemas();
     if (!txt.isConnected) return;
     desde = null;
-    if (ts?.length) { const ya = ms.find(m => !m.muerta && m.ini === r.ini && m.fin === r.fin); if (ya) ya.temas = [...new Set([...ya.temas, ...ts])]; else ms.push({ ...r, temas: ts }); alCambiar(); aviso('Marcado'); }
+    if (ts?.length) { poner1(r, ts); alCambiar(); aviso('Marcado'); }
     pintar();
   };
+  // Cada marca nace con su identificador: guardar varias veces mientras se escribe no la duplica
+  const poner1 = (r, ts) => { const ya = ms.find(m => !m.muerta && m.ini === r.ini && m.fin === r.fin); if (ya) ya.temas = [...new Set([...ya.temas, ...ts])]; else ms.push({ id: 'fragmento-' + rid(), ...r, temas: ts }); };
+  /** Marca lo seleccionado, o el párrafo del cursor, con un tema especial. Si ya lo está, lo quita */
+  const alternar = tema => {
+    const t = txt.value; let ini = txt.selectionStart, fin = txt.selectionEnd;
+    const ya = ms.find(m => !m.muerta && m.temas.includes(tema) && ini >= m.ini && fin <= m.fin + 1);
+    if (ya) { ya.temas = ya.temas.filter(x => x !== tema); if (!ya.temas.length) ms = ms.filter(m => m !== ya); pintar(); alCambiar(); aviso('Marca quitada'); return; }
+    if (ini === fin) { if (!t.slice(0, ini).split('\n').pop().trim() && !t.slice(ini).split('\n')[0].trim()) { const p = t.slice(0, ini).trimEnd(); ini = fin = p.length; } ini = t.lastIndexOf('\n', ini - 1) + 1; const z = t.indexOf('\n', fin); fin = z < 0 ? t.length : z; }
+    const r = recortar(t, ini, fin); if (r.fin <= r.ini) { aviso('Escríbelo primero y luego toca aquí'); return; }
+    especial(tema); poner1(r, [tema]); pintar(); alCambiar(); aviso('Marcado. Te lo enseñaré la próxima vez que escribas');
+  };
   pintar();
-  return { lista: () => structuredClone(ms) };
+  return { lista: () => structuredClone(ms), alternar, tiene: tema => ms.some(m => !m.muerta && m.temas.includes(tema)) };
 }
 async function guardarMarcas(e, ms) {
   const previas = new Map(fragmentosDe(e.id).map(f => [f.id, f])), t = String(e.texto || ''), cr = t.includes('\r\n');
@@ -784,7 +978,7 @@ async function guardarMarcas(e, ms) {
     const ini = cr ? aOriginal(t, m.ini) : m.ini, fin = cr ? aOriginal(t, m.fin) : m.fin, r = recortar(t, ini, fin), f = previas.get(m.id);
     previas.delete(m.id);
     if (r.fin <= r.ini) { if (f) await guardarFila(f, { borrado: true }); continue; }
-    if (!f) { await crearFragmento(e, r.ini, r.fin, m.temas); continue; }
+    if (!f) { await crearFragmento(e, r.ini, r.fin, m.temas, m.id); continue; }
     const texto = t.slice(r.ini, r.fin);
     if (f.texto !== texto || f.fecha !== e.fecha || f.datos.ini !== r.ini || f.datos.fin !== r.fin || String(f.datos.temas) !== String(m.temas)) await guardarFila(f, { texto, fecha: e.fecha, datos: { ...f.datos, ...r, temas: m.temas } });
   }
@@ -846,7 +1040,7 @@ function montarLectura(e, irA) {
 /* ---- sección Temas ---- */
 function vTemas() {
   poner('Temas', `<button class="nuevo" id="nt">＋ Nuevo tema</button>
-    <div class="rejilla" style="margin-top:16px">${temas().map(t => { const fs = fragmentosTema(t.id); return `<a class="tesela tema" style="--h:${+t.datos.h || 0}" href="#/tema/${esc(t.id)}"><b>${esc(t.datos.nombre)}</b><span>${fs.length} ${fs.length === 1 ? 'fragmento' : 'fragmentos'}</span></a>`; }).join('') || '<p class="vacio">Aún no hay temas. Crea uno aquí, o marca un trozo con el marcador al escribir o al releer.</p>'}</div>`, { tab: 'temas' });
+    <div class="rejilla" style="margin-top:16px">${temas().map(t => { const fs = fragmentosTema(t.id); return `<a class="tesela tema" style="--h:${+t.datos.h || 0}" href="#/tema/${esc(t.id)}">${ESPECIALES[t.id] ? im(ESPECIALES[t.id].ic) : ''}<b>${esc(t.datos.nombre)}</b><span>${fs.length} ${fs.length === 1 ? 'fragmento' : 'fragmentos'}${fs.some(esPendiente) ? ', ' + fs.filter(esPendiente).length + ' sin cerrar' : ''}${esPriv('tema', t.id) ? im('privado', 'p') : ''}</span></a>`; }).join('') || '<p class="vacio">Aún no hay temas. Crea uno aquí, o marca un trozo con el marcador al escribir o al releer.</p>'}</div>`, { tab: 'temas' });
   $('#nt').onclick = async () => { const v = await pedirNombre('Nuevo tema', 'Nombre del tema'); if (v) location.hash = '#/tema/' + crearTema(v).id; };
 }
 function vTema(id) {
@@ -871,19 +1065,19 @@ function vTema(id) {
   const cs = norm(t.datos.palabras).split(',').map(x => x.trim()).filter(x => x.length > 1);
   setTimeout(() => { // aparte, para que la pantalla salga sin esperar
     if (!cs.length || !$('#quedan')) return; const fs = fragmentosTema(id); let n = 0;
-    for (const e of vivas()) for (const m of String(e.texto || '').matchAll(/[^\r\n]+/g)) if (cs.some(c => norm(m[0]).includes(c)) && !fs.some(f => { if (f.datos.entrada !== e.id) return false; const u = ubicar(f); return u && u.ini < m.index + m[0].length && u.fin > m.index; })) n++;
+    for (const e of V.discreto ? [] : vivas()) for (const m of String(e.texto || '').matchAll(/[^\r\n]+/g)) if (cs.some(c => norm(m[0]).includes(c)) && !fs.some(f => { if (f.datos.entrada !== e.id) return false; const u = ubicar(f); return u && u.ini < m.index + m[0].length && u.fin > m.index; })) n++;
     if (n) { $('#quedan').hidden = false; $('#quedan').innerHTML = `<a href="#/tema/${esc(id)}/buscar">${n} ${n === 1 ? 'párrafo más tiene' : 'párrafos más tienen'} tus palabras y no ${n === 1 ? 'está' : 'están'} en el tema</a>`; }
   }, 60);
   const pintar = () => {
     const l = lista(); lineaTema(l); $('#nf').textContent = l.length + (l.length === 1 ? ' fragmento' : ' fragmentos'); $('#ord').textContent = viejo ? 'Más antiguos primero' : 'Más recientes primero';
     $('#fs').innerHTML = l.map(f => { const otros = f.datos.temas.filter(x => x !== id).map(x => S.entradas.get(x)).filter(x => x && !x.borrado);
-      return `<div class="card frag" style="--h:${+t.datos.h || 0}" data-f="${esc(f.id)}"><div class="t"><a href="#/entrada/${esc(f.datos.entrada)}?f=${esc(f.id)}"><b>${esc(tituloFecha(entradaDe(f).fecha))}</b></a><button type="button" class="chip" data-ed aria-label="Cambiar los temas de este fragmento">${IC.marca}</button></div><p class="texto"></p>
+      return `<div class="card frag" style="--h:${+t.datos.h || 0}" data-f="${esc(f.id)}"><div class="t"><a href="#/entrada/${esc(f.datos.entrada)}?f=${esc(f.id)}"><b>${esc(tituloFecha(entradaDe(f).fecha))}</b></a><button type="button" class="chip" data-ed aria-label="Cambiar los temas de este fragmento">${IC.marca}</button></div><p class="texto"></p>${id === especialDe(f) ? `<div class="resp" data-res>${Object.entries({ ...ESPECIALES[id].r, x: 'Ya no importa' }).map(([k, n]) => `<button type="button" class="chip" data-x="${k}" aria-pressed="${f.datos.resultado === k}">${n}</button>`).join('')}</div>` : ''}
         ${otros.length ? `<div class="chips">${otros.map(o => `<a class="chip tm" style="--h:${+o.datos.h || 0}" href="#/tema/${esc(o.id)}">${esc(o.datos.nombre)}</a>`).join('')}</div>` : ''}${ubicar(f) ? '' : '<p class="mute peq">Este trozo ya no está igual en la entrada; se muestra como lo marcaste.</p>'}</div>`; }).join('') || '<p class="vacio">Sin fragmentos todavía.</p>';
     $$('[data-f]', $('#fs')).forEach((c, i) => { $('.texto', c).textContent = l[i].texto; });
   };
   pintar();
   $('#ord').onclick = () => { viejo = !viejo; sessionStorage.setItem('tema_orden', viejo ? 'viejo' : ''); pintar(); };
-  $('#fs').onclick = async ev => { if (!ev.target.closest('[data-ed]')) return; const f = S.entradas.get(ev.target.closest('[data-f]').dataset.f), ts = await elegirTemas(f.datos.temas, true); if (ts) { await ponerTemas(f, ts); if ($('#fs')) pintar(); } };
+  $('#fs').onclick = async ev => { const x = ev.target.closest('[data-x]'); if (x) { const f = S.entradas.get(x.closest('[data-f]').dataset.f); await cerrarPendiente(f, f.datos.resultado === x.dataset.x ? '' : x.dataset.x); if ($('#fs')) pintar(); return; } if (!ev.target.closest('[data-ed]')) return; const f = S.entradas.get(ev.target.closest('[data-f]').dataset.f), ts = await elegirTemas(f.datos.temas, true); if (ts) { await ponerTemas(f, ts); if ($('#fs')) pintar(); } };
   $('#buscarA').onclick = () => location.hash = '#/tema/' + id + '/buscar';
   $('#copiarT').onclick = () => copiarTexto([t.datos.nombre, ...lista().map(f => tituloFecha(entradaDe(f).fecha) + '\n' + f.texto)].join('\n\n'));
   $('#teg').onclick = async () => { const v = $('#ten').value.trim(); if (!v) return; const x = S.entradas.get(id); await guardarFila(x, { datos: { ...x.datos, nombre: v } }); aviso('Guardado'); vTema(id); };
@@ -901,7 +1095,7 @@ function vTemaBuscar(id) {
   const claves = () => norm($('#bp').value).split(',').map(x => x.trim()).filter(x => x.length > 1);
   const buscar = () => {
     const cs = claves(); res = [];
-    if (cs.length) for (const e of ordenadas()) for (const m of String(e.texto || '').matchAll(/[^\r\n]+/g)) { const h = norm(m[0]); if (cs.some(c => h.includes(c))) res.push({ e, ...recortar(e.texto, m.index, m.index + m[0].length) }); }
+    if (cs.length && !V.discreto) for (const e of ordenadas()) for (const m of String(e.texto || '').matchAll(/[^\r\n]+/g)) { const h = norm(m[0]); if (cs.some(c => h.includes(c))) res.push({ e, ...recortar(e.texto, m.index, m.index + m[0].length) }); }
     pintar();
   };
   const suyo = r => fragmentosDe(r.e.id).find(f => { if (!f.datos.temas.includes(id)) return false; const u = ubicar(f); return u && u.ini < r.fin && u.fin > r.ini; });
@@ -930,7 +1124,7 @@ function vTemaBuscar(id) {
 
 /* ---- Listas: ideas propias que cambian con el tiempo ----
    Cada idea guarda desde cuándo está, sus versiones anteriores y, si ya no vale, hasta cuándo valió. */
-const listas = () => deTipo('lista').sort(porNombre);
+const listas = () => deTipo('lista').filter(l => !oculto('lista', l.id)).sort(porNombre);
 const ideasDe = id => deTipo('idea').filter(i => i.datos.lista === id).sort((a, b) => (b.datos.orden || 0) - (a.datos.orden || 0));
 /** Texto que tenía la idea al final de un día, o null si no estaba en la lista */
 function ideaEn(i, f) {
@@ -941,7 +1135,7 @@ function ideaEn(i, f) {
 const corta = f => tituloFecha(f).slice(2);
 function vListas() {
   poner('Listas', `<button class="nuevo" id="nl">＋ Nueva lista</button>
-    <div style="margin-top:12px">${listas().map(l => { const is = ideasDe(l.id), v = is.filter(i => !i.datos.fin), u = is.map(i => [i.datos.v, i.datos.fin || ''].sort().pop()).sort().pop(); return `<a class="card ent" href="#/lista/${esc(l.id)}"><div class="t"><b>${esc(l.datos.nombre)}</b><span class="mute peq">${v.length}</span></div>${l.datos.desc ? `<p>${esc(l.datos.desc)}</p>` : ''}${u ? `<p>Último cambio: ${corta(u)}</p>` : ''}</a>`; }).join('') || '<p class="vacio">Aún no hay listas. Crea la primera con el nombre que quieras.</p>'}</div>`, { tab: 'listas' });
+    <div style="margin-top:12px">${listas().map(l => { const is = ideasDe(l.id), v = is.filter(i => !i.datos.fin), u = is.map(i => [i.datos.v, i.datos.fin || ''].sort().pop()).sort().pop(); return `<a class="card ent" href="#/lista/${esc(l.id)}"><div class="t"><b>${esc(l.datos.nombre)}</b><span class="mute peq">${esPriv('lista', l.id) ? im('privado', 'p') : ''}${v.length}</span></div>${l.datos.desc ? `<p>${esc(l.datos.desc)}</p>` : ''}${u ? `<p>Último cambio: ${corta(u)}</p>` : ''}</a>`; }).join('') || '<p class="vacio">Aún no hay listas. Crea la primera con el nombre que quieras.</p>'}</div>`, { tab: 'listas' });
   $('#nl').onclick = async () => { const v = await pedirNombre('Nueva lista', 'Nombre de la lista'); if (v) location.hash = '#/lista/' + guardarYa(nuevaFila('lista', diaDiario(), { nombre: v, desc: '' })).id; };
 }
 function vLista(id) {
@@ -1019,7 +1213,7 @@ const cuest = id => {
   const d = f?.datos || { nombre: 'Test de interacciones', desc: 'Una interacción del día' };
   return { id, nombre: d.nombre || '', desc: d.desc || '', activo: d.activo !== false };
 };
-const cuests = () => [cuest('test'), ...deTipo('cuestionario').filter(f => f.id !== 'cuestionario-test').sort((a, b) => a.creado.localeCompare(b.creado)).map(f => cuest(f.id.slice(13)))].filter(Boolean);
+const cuests = () => [cuest('test'), ...deTipo('cuestionario').filter(f => f.id !== 'cuestionario-test').sort((a, b) => a.creado.localeCompare(b.creado)).map(f => cuest(f.id.slice(13)))].filter(c => c && !oculto('cuest', c.id));
 const itemsDe = id => [...S.items.values()].filter(it => id === 'test' ? !it.id.startsWith('q:') : it.id.startsWith('q:' + id + ':')).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 const opcionesDe = it => it.type === 'yesno' ? ['Sí', 'No'] : String(it.options || '').split(String(it.options || '').includes('\n') ? '\n' : ',').map(s => s.trim()).filter(Boolean);
 async function guardarCuest(id, d, borrado = false) {
@@ -1029,13 +1223,9 @@ async function guardarCuest(id, d, borrado = false) {
 function vCuestionarios() {
   poner('Cuestionarios', `<button class="nuevo" id="nc">＋ Nuevo cuestionario</button>
     <div style="margin-top:12px">${cuests().map(c => { const n = itemsDe(c.id).filter(i => i.active !== false).length, r = vivas().filter(e => e.tipo === 'test' && (e.datos?.c || 'test') === c.id).length;
-      return `<div class="card"><b>${esc(c.nombre || 'Sin nombre')}</b><p class="mute peq" style="margin:2px 0 8px">${n} ${n === 1 ? 'pregunta' : 'preguntas'} · ${r === 1 ? 'respondido 1 vez' : `respondido ${r} veces`}${c.activo ? '' : ' · oculto'}</p><div class="fila"><a class="boton" href="#/escribir?tipo=test&c=${encodeURIComponent(c.id)}">Responder</a><a class="boton" href="#/items/${esc(c.id)}">Editar</a></div></div>`; }).join('')}</div>`, { atras: true, tab: 'mas' });
+      return `<div class="card"><b>${esc(c.nombre || 'Sin nombre')}</b><p class="mute peq" style="margin:2px 0 8px">${n} ${n === 1 ? 'pregunta' : 'preguntas'} · ${r === 1 ? 'respondido 1 vez' : `respondido ${r} veces`}${c.activo ? '' : ' · oculto'}</p><div class="fila"><a class="boton" href="#/escribir?tipo=test&c=${encodeURIComponent(c.id)}">Responder</a><a class="boton" href="#/items/${esc(c.id)}">Editar</a></div></div>`; }).join('')}</div>`, { atras: true });
   $('#nc').onclick = async () => { const v = await pedirNombre('Nuevo cuestionario', 'Nombre del cuestionario'); if (!v) return; const id = rid(); guardarYa({ ...filaVacia('cuestionario-' + id, 'cuestionario', diaDiario()), datos: { nombre: v, desc: '', activo: true } }); location.hash = '#/items/' + id; };
 }
-function vMas() {
-  poner('Más', `<div class="rejilla">${[['compartir', 'Compartir', IC.enviar], ['comparar', 'Comparar', IC.balanza], ['graficas', 'Gráficas', IC.grafica], ['sucesos', 'Sucesos', IC.suceso], ['notas', 'Notas', IC.nota], ['cuestionarios', 'Cuestionarios', IC.test], ['medidas', 'Qué registro cada día', IC.medir], ['ajustes', 'Ajustes', IC.ajustes]].map(([h, n, i]) => `<a class="tesela" href="#/${h}">${i}<b>${n}</b></a>`).join('')}</div>`, { tab: 'mas' });
-}
-
 /* ---- Editor de entradas ---- */
 const fijarAltoCabecera = () => document.documentElement.style.setProperty('--hh', ($('#top')?.offsetHeight || 58) + 'px');
 addEventListener('resize', fijarAltoCabecera); addEventListener('load', fijarAltoCabecera);
@@ -1098,19 +1288,66 @@ function montarHistorial(txt) {
   bot();
 }
 
+/* ---- Guardado automático ----
+   Mientras se escribe, cada pausa deja una copia en localStorage ("borrador:<id>"). Al salir de la pantalla o de la app
+   (y cada 5 minutos) esa copia se convierte en la entrada. Si la app se cierra de golpe, se hace al volver a abrirla. */
+let cadena = Promise.resolve();
+const enFila = fn => (cadena = cadena.then(fn).catch(e => aviso('No se ha podido guardar: ' + (e?.message || e))));
+const entradaVacia = c => !(c.texto || '').trim() && !c.fotos?.length && !c.etiquetas?.length && !c.datos?.prediccion && !c.datos?.hechos && !Object.keys(c.datos?.respuestas || {}).length;
+async function confirmar(b) {
+  const prev = S.entradas.get(b.id), { _dia, _marcas, ...c } = b.campos, ahora = new Date().toISOString();
+  if (prev?.borrado) return;
+  if (!c.fecha) c.fecha = prev?.fecha || diaDiario();
+  if (_dia && Object.keys(_dia).length) await guardarDia(c.fecha, _dia); // copias de versiones anteriores
+  if (!prev && entradaVacia(c)) return;
+  const o = { ...(prev ? structuredClone(prev) : { ...filaVacia(b.id, b.tipo, c.fecha), escrita_el: ahora }), ...c };
+  if (c.texto === undefined) o.texto = prev?.texto || '';
+  // Si el usuario no ha tocado el texto, se conserva el original exacto (con sus saltos de línea)
+  else if (prev && c.texto === String(prev.texto || '').replace(/\r\n?/g, '\n')) o.texto = prev.texto;
+  else if (prev) o._textoNuevo = true;
+  await ponerFotosSubidas(o);
+  if (!prev || Object.keys(c).some(k => JSON.stringify(k === 'lat' || k === 'lon' ? String(prev[k] ?? '') : prev[k]) !== JSON.stringify(k === 'lat' || k === 'lon' ? String(o[k] ?? '') : o[k]))) { o.editado = ahora; S.entradas.set(o.id, o); fragMemo = regMemo = null; await encolar('entradas', o); }
+  if (_marcas) await guardarMarcas(o, _marcas);
+}
+async function confirmarNota(b) {
+  const prev = S.notas.get(b.id), ahora = new Date().toISOString(); if (prev?.borrado || (!prev && !(b.texto || '').trim())) return;
+  const igual = prev && b.texto === String(prev.texto || '').replace(/\r\n?/g, '\n'), et = b.etiquetas || prev?.etiquetas || [];
+  if (igual && String(et) === String(prev.etiquetas || [])) return;
+  const o = { ...(prev ? structuredClone(prev) : { id: b.id, origen: 'app', borrado: false, creado: ahora, escrita_el: ahora }), etiquetas: et, texto: igual ? prev.texto : b.texto, editado: ahora };
+  if (prev && !igual) o._textoNuevo = true;
+  S.notas.set(o.id, o); await encolar('notas', o);
+}
+const confirmaClave = (k, fn) => enFila(async () => { const t = localStorage.getItem(k); if (!t) return; await fn(JSON.parse(t)); if (localStorage.getItem(k) === t) localStorage.removeItem(k); refrescar(); });
+/** Al abrir la app: lo que quedó a medias se guarda como entrada. Las copias viejas de entradas ya guardadas se preguntan al editarlas */
+async function recuperar() {
+  let n = 0;
+  for (const k of Object.keys(localStorage)) {
+    if (!/^borrador:(?!lista:|suceso:)/.test(k)) continue;
+    try {
+      const b = JSON.parse(localStorage.getItem(k));
+      if (k.startsWith('borrador:nota:')) { if (k !== 'borrador:nota:' + b.id && k !== 'borrador:nota:nueva') continue; await confirmaClave(k, confirmarNota); continue; }
+      if (!b?.id || !b.campos) { localStorage.removeItem(k); continue; }
+      if (!b.tipo && S.entradas.has(b.id)) continue;
+      b.tipo ||= (k.match(/^borrador:nueva:(\w+)/) || [])[1] || 'normal'; if (!entradaVacia(b.campos)) n++;
+      await confirmaClave(k, x => confirmar({ ...x, tipo: b.tipo }));
+    } catch {}
+  }
+  if (n) setTimeout(() => aviso('Lo que estabas escribiendo está guardado'), 400);
+}
+
 function montarHoja(form, txt) {
   montarHistorial(txt);
   const cont = $('#nPal'), contar = () => { cont.textContent = nPal(palabras(txt.value)); };
   txt.addEventListener('input', contar); contar();
   const panel = $('#panel');
-  $('#btnGuardar').onclick = () => form.requestSubmit();
-  $('#btnInfo').onclick = () => { panel.hidden = !panel.hidden; $('#btnInfo').setAttribute('aria-expanded', !panel.hidden); if (!panel.hidden) document.activeElement?.blur(); };
+  let suelta = () => {};
+  $('#btnInfo').onclick = () => { panel.hidden = !panel.hidden; suelta(); suelta = panel.hidden ? () => {} : alAtras(() => { if (panel.isConnected && !panel.hidden) $('#btnInfo').click(); }); $('#btnInfo').setAttribute('aria-expanded', !panel.hidden); if (!panel.hidden) document.activeElement?.blur(); };
   $('#btnInfo').setAttribute('aria-expanded', 'false');
   $('#cerrarPanel').onclick = () => $('#btnInfo').click();
   const alto = () => {
     if (!txt.isConnected) { removeEventListener('resize', alto); return; }
     const y = scrollY, libre = innerHeight - $('#top').offsetHeight - $('#et').offsetHeight;
-    txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight, libre) + 'px';
+    txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight, libre - ($('.antes-txt')?.offsetHeight || 0)) + 'px';
     if (scrollY !== y) scrollTo(0, y);
   };
   addEventListener('resize', alto); alto();
@@ -1119,31 +1356,25 @@ function montarHoja(form, txt) {
   return alto;
 }
 
-async function vEditor(tipo, id, fechaPedida, cid = 'test') {
+async function vEditor(tipo, id, fechaPedida, cid = 'test', sinGuardar = false) {
   const existente = id ? S.entradas.get(id) : null;
-  if (id && !existente) { poner('Entrada', '<p class="vacio">No encuentro esta entrada.</p>', {atras:true}); return; }
+  if (id && ((!existente && !sinGuardar) || existente?.borrado)) { poner('Entrada', '<p class="vacio">No encuentro esta entrada.</p>', { atras: true }); return; }
+  if (V.discreto && existente && trozosPriv(existente).l.length) { poner('Entrada', '<p class="vacio">Esta entrada tiene partes ocultas. Para editarla, sal del modo discreto en Privado.</p>', { atras: true }); return; }
   if (existente) { tipo = existente.tipo; cid = existente.datos?.c || 'test'; }
-  const claveBorrador = 'borrador:' + (existente ? existente.id : 'nueva:' + tipo + (tipo === 'test' && cid !== 'test' ? ':' + cid : '') + (fechaPedida ? ':' + fechaPedida : ''));
-  let borrador = null;
-  try { borrador = JSON.parse(localStorage.getItem(claveBorrador) || 'null'); } catch {}
-  if (borrador && !existente) { // un borrador sin nada escrito no se recupera
-    const c = borrador.campos || {}, d = c.datos || {};
-    if (!(c.texto || '').trim() && !c.fotos?.length && !c.etiquetas?.length && !d.prediccion && !d.hechos && !Object.keys(d.respuestas || {}).length && !Object.keys(c._dia || {}).length) borrador = null;
-  }
-  const base = existente ? structuredClone(existente) : {
-    id: borrador?.id || rid(), tipo, fecha: fechaPedida || diaDiario(), estado: tipo === 'experimento' ? 'abierto' : '', texto: '', etiquetas: [], lugar: '', lat: '', lon: '',
-    fotos: [], animo: '', satisfaccion: '', sueno: '', trabajo: '', clase: '', datos: tipo === 'test' ? { respuestas: {} } : {},
-    creado: '', escrita_el: '', editado: '', origen: 'app', borrado: false,
-  };
-  const e = borrador && borrador.id === base.id ? { ...base, ...borrador.campos } : base;
-  const textoOriginal = existente ? (existente.texto || '') : '';
+  const base = existente ? structuredClone(existente) : { ...filaVacia(id || rid(), tipo, fechaPedida || diaDiario()), estado: tipo === 'experimento' ? 'abierto' : '', datos: tipo === 'test' ? { respuestas: {} } : {} };
+  const claveBorrador = 'borrador:' + base.id;
+  if (!id) history.replaceState(history.state, '', `#/escribir/${base.id}?nueva=1&tipo=${tipo}${tipo === 'test' ? '&c=' + encodeURIComponent(cid) : ''}${fechaPedida ? '&fecha=' + fechaPedida : ''}`);
+  let copia = null; try { copia = JSON.parse(localStorage.getItem(claveBorrador) || 'null'); } catch {}
+  const viejo = existente && copia && !copia.tipo && String(copia.campos?.texto ?? '') !== String(existente.texto || '').replace(/\r\n?/g, '\n') ? copia : null; // de la versión 1, sin guardar
+  if (copia && !viejo && !copia.tipo) localStorage.removeItem(claveBorrador);
+  const e = copia?.tipo ? { ...base, ...copia.campos } : base;
   const resp = e.tipo === 'test' ? structuredClone(e.datos?.respuestas || {}) : {};
   const valsTest = Object.fromEntries(Object.entries(resp).filter(([, a]) => a.type === 'scale').map(([k, a]) => [k, String(a.value)]));
   const itemsVisibles = itemsDe(cid).filter(it => it.active !== false || resp[it.id]);
   const et = campoEtiquetas(e.etiquetas);
 
   const bloqueTest = () => itemsVisibles.length ? itemsVisibles.map(it => {
-    if (it.type === 'scale') return `<div class="card">${escalaHTML(it.id, it.name || 'Sin nombre', valsTest[it.id], {izq: it.left, der: it.right, anclas: it.anchors || {}, ayuda: it.hint})}</div>`;
+    if (it.type === 'scale') return `<div class="card">${escalaHTML(it.id, it.name || 'Sin nombre', valsTest[it.id], { it, ayuda: it.hint })}</div>`;
     if (it.type === 'choice' || it.type === 'yesno') { const ops = opcionesDe(it); return `<div class="card"><b>${esc(it.name)}</b>${it.hint ? `<div class="mute peq">${esc(it.hint)}</div>` : ''}<div class="chips" data-choice="${esc(it.id)}">${ops.map(o => `<button type="button" class="chip" aria-pressed="${resp[it.id]?.value === o}" data-op="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`; }
     if (it.type === 'number') return `<div class="card"><label for="ti-${esc(it.id)}" style="margin-top:0"><b style="color:var(--ink);font-size:16px">${esc(it.name)}</b>${it.unit ? ' (' + esc(it.unit) + ')' : ''}${it.hint ? ' · ' + esc(it.hint) : ''}</label><input id="ti-${esc(it.id)}" data-ti="${esc(it.id)}" type="number" inputmode="decimal" step="any" value="${esc(resp[it.id]?.value ?? '')}"></div>`;
     return `<div class="card"><label for="ti-${esc(it.id)}" style="margin-top:0"><b style="color:var(--ink);font-size:16px">${esc(it.name)}</b>${it.hint ? ' · ' + esc(it.hint) : ''}</label><textarea id="ti-${esc(it.id)}" data-ti="${esc(it.id)}" rows="2">${esc(resp[it.id]?.value || '')}</textarea></div>`;
@@ -1155,23 +1386,27 @@ async function vEditor(tipo, id, fechaPedida, cid = 'test') {
       <label class="fila" style="margin-top:6px"><button type="button" id="addFoto">＋ Añadir foto</button></label>
       <input type="file" id="fileFoto" accept="image/*" multiple hidden>
       <label>Registro del día</label><div id="registro"></div>`;
-  const avisoBorrador = `${borrador && borrador.id === base.id ? '<p class="mute peq">Borrador recuperado. <button type="button" id="descartar">Descartar borrador</button></p>' : ''}`;
+  // Lo que quedó pendiente la última vez, con su texto tal cual
+  const pend = hoja ? [...pendientes().filter(f => f.datos.entrada !== base.id), ...vivas().filter(x => x.tipo === 'experimento' && x.estado === 'abierto')] : [];
+  const pendHTML = pend.length ? `<details class="pend"${existente ? '' : ' open'}><summary>${im('pendiente', 'p')}<span>${pend.length === 1 ? 'Algo quedó pendiente' : pend.length + ' cosas quedaron pendientes'}</span></summary>${pend.map((f, i) => { const k = f.tipo === 'fragmento' && ESPECIALES[especialDe(f)]; return `<div class="pe" data-p="${i}"><small>${im(k ? k.ic : 'experimento', 'p')}${k ? k.nombre : 'Experimento'}, ${esc(tituloFecha(k ? entradaDe(f).fecha : f.fecha))}</small><p class="texto"></p>${k ? `<div class="resp">${Object.entries({ ...k.r, x: 'Ya no importa' }).map(([v, n]) => `<button type="button" class="chip" data-x="${v}" aria-pressed="false">${n}</button>`).join('')}</div>` : `<a href="#/escribir/${esc(f.id)}">Rellenar qué pasó</a>`}</div>`; }).join('')}<p class="mute peq">Si no marcas nada, volverá a salir la próxima vez. Lo que pasó puedes contarlo en la entrada.</p></details>` : '';
+  const viejoHTML = viejo ? '<div class="avisoDatos" id="viejo">Hay cambios en esta entrada que no llegaste a guardar. <div class="fila" style="margin-top:8px"><button type="button" data-v="no">Descartarlos</button><button type="button" data-v="si">Recuperarlos</button></div></div>' : '';
   poner(existente ? 'Editar' : (hoja ? 'Nueva entrada' : nombreTipo({ tipo, datos: { c: cid } })), hoja ? `<form data-editando class="fhoja" autocomplete="off">
+    <div class="antes-txt">${viejoHTML}${pendHTML}</div><div id="tiraguia" hidden></div>
     <div class="lienzo"><div id="capa" class="hoja" aria-hidden="true"></div><textarea id="txt" class="hoja" aria-label="Texto"></textarea></div>
-    <div id="et">${et.html}</div>
+    <div id="et"><div class="esp">${Object.entries(ESPECIALES).filter(([k]) => !oculto('tema', k)).map(([k, t]) => `<button type="button" class="chip" data-esp="${k}" aria-pressed="false">${im(t.ic, 'p')}${t.nombre}</button>`).join('')}</div>${et.html}</div>
     <div id="panel" hidden>
       <p class="mute" id="nPal"></p>
       <label for="fecha">Fecha</label><div class="cabecera"><input type="date" id="fecha" value="${esc(e.fecha)}"><span class="mute peq" id="letra"></span></div>
       <label>Ubicación</label><div class="lugar" id="lugar"></div>
       ${extras}
-      ${avisoBorrador}
+      ${existente ? '<button type="button" id="comoestaba" style="width:100%;margin-top:18px">Dejar el texto como estaba al abrirla</button>' : ''}
       <button type="button" class="prim" id="cerrarPanel">Volver a escribir</button>
     </div>
   </form>` : `<form data-editando autocomplete="off">
-    <div class="cabecera"><input type="date" id="fecha" value="${esc(e.fecha)}" required aria-label="Fecha"><span class="mute peq" id="letra"></span><button type="submit" class="prim guardar">Guardar</button></div>
+    <div class="cabecera"><input type="date" id="fecha" value="${esc(e.fecha)}" required aria-label="Fecha"><span class="mute peq" id="letra"></span></div>
     ${tipo === 'experimento' ? `
       <label for="pred">Antes · predicción observable</label><textarea id="pred" rows="4" placeholder="Qué crees que va a pasar, de forma que se pueda comprobar">${esc(d.prediccion || '')}</textarea>
-      ${escalaHTML('confianza', 'Confianza (0-100)', d.confianza ?? '', {}).replace('max="10"', 'max="100"').replace('value="5"', 'value="50"')}
+      ${escalaHTML('confianza', 'Confianza (0-100)', d.confianza ?? '')}
       <label for="hechos">Después · solo hechos ${existente ? '' : '(puedes rellenarlo más tarde)'}</label><textarea id="hechos" rows="4" placeholder="Qué pasó, sin interpretar">${esc(d.hechos || '')}</textarea>
       <label>La predicción (opcional)</label><div class="fila tres" id="resul">${Object.entries(RESULTADOS).map(([k, n]) => `<button type="button" data-res="${k}" aria-pressed="${d.resultado === k}">${n[0].toUpperCase() + n.slice(1)}</button>`).join('')}</div>`
     : tipo === 'test' ? `<div id="test">${bloqueTest()}</div><label for="txt">Texto (opcional)</label><textarea id="txt" style="min-height:20vh"></textarea>`
@@ -1179,21 +1414,39 @@ async function vEditor(tipo, id, fechaPedida, cid = 'test') {
     <div class="lugar" id="lugar"></div>
     <div id="et">${et.html}</div>
     <details class="reg"${(e.fotos || []).length ? ' open' : ''}><summary>Foto y registro (opcional)</summary>${extras}</details>
-    ${avisoBorrador}
+    <button type="submit" class="prim" style="width:100%;margin-top:16px">Listo</button>
   </form>`, { atras: true, tab: 'inicio', hoja });
 
   fijarAltoCabecera();
   const form = $('form', vista());
   const txt = $('#txt');
   // El texto se pone con .value (nunca con innerHTML) para que no se pierda ni un carácter
-  if (txt) txt.value = borrador && borrador.id === base.id && borrador.campos.texto !== undefined ? borrador.campos.texto : (e.texto || '');
+  if (txt) txt.value = e.texto || '';
   const autoAlto = () => { if (!txt) return; txt.style.height = 'auto'; txt.style.height = Math.max(txt.scrollHeight + 2, innerHeight * .2) + 'px'; };
   if (!hoja) { autoAlto(); txt?.addEventListener('input', autoAlto); }
   et.montar($('#et input'));
-  const marcas = hoja ? montarMarcas(txt, borrador?.id === base.id && borrador.campos._marcas ? borrador.campos._marcas : existente ? marcasDe(existente) : [], () => guardarBorrador()) : null;
-  if (hoja) { montarHoja(form, txt); if (!existente) txt.focus(); }
-  const reg = montarRegistro($('#registro'), e.fecha, borrador?.id === base.id ? borrador.campos._dia : {});
-  if (borrador && !existente) aviso('Borrador recuperado' + (hoja ? ' · en ⓘ puedes descartarlo' : ''));
+  const marcas = hoja ? montarMarcas(txt, copia?.tipo && copia.campos._marcas ? copia.campos._marcas : existente ? marcasDe(existente) : [], () => { guardarBorrador(); pintarEsp(); }) : null;
+  const textoAlAbrir = txt?.value;
+  const pintarEsp = () => $$('[data-esp]').forEach(b => b.setAttribute('aria-pressed', marcas.tiene(b.dataset.esp)));
+  const reg = montarRegistro($('#registro'), e.fecha);
+  if (hoja) {
+    montarHoja(form, txt); pintarEsp();
+    $$('[data-p]').forEach(c => { const f = pend[+c.dataset.p]; const t = $('.texto', c); t.textContent = f.tipo === 'fragmento' ? f.texto : f.datos.prediccion || ''; if (t.textContent.length > 170) { t.classList.add('corto'); t.onclick = () => t.classList.toggle('corto'); } });
+    $('.pend') && $('.pend').addEventListener('click', async ev => { const b = ev.target.closest('[data-x]'); if (!b) return; const f = S.entradas.get(pend[+b.closest('[data-p]').dataset.p].id), v = b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.x; $$('[data-x]', b.parentElement).forEach(x => x.setAttribute('aria-pressed', !!v && x === b)); await cerrarPendiente(f, v, base.id); });
+    $$('[data-esp]').forEach(b => { b.onpointerdown = b.onmousedown = ev => ev.preventDefault(); b.onclick = () => marcas.alternar(b.dataset.esp); });
+    // Guía: una pregunta cada vez, fija encima del texto
+    const tira = $('#tiraguia'); let g = null, gi = 0;
+    const pintarGuia = () => { tira.hidden = !g; if (g) tira.innerHTML = `${im(g.propia ? 'propia' : g.id)}<p>${esc(g.p[gi])}</p><button type="button" data-g="-1" aria-label="Pregunta anterior"${gi ? '' : ' disabled'}>‹</button><button type="button" data-g="1" aria-label="Pregunta siguiente"${gi < g.p.length - 1 ? '' : ' disabled'}>›</button><button type="button" data-g="0" aria-label="Quitar la guía">×</button>`; dispatchEvent(new Event('resize')); };
+    tira.onpointerdown = tira.onmousedown = ev => { if (ev.target.closest('button')) ev.preventDefault(); };
+    tira.onclick = ev => { const b = ev.target.closest('[data-g]'); if (!b) return; ev.stopPropagation(); if (b.dataset.g === '0') g = null; else gi += +b.dataset.g; pintarGuia(); };
+    $('#btnGuia').hidden = false; $('#btnGuia').onclick = () => elegirGuia(x => { g = x; gi = 0; pintarGuia(); txt.focus(); });
+    if (guiaPedida) { g = guiaPedida; guiaPedida = null; pintarGuia(); }
+    const empezar = () => { if (!pend.length || !tira.hidden) txt.focus(); }; // si hay algo pendiente, se ve antes que el teclado
+    const falta = MEDIDAS.some(m => m.esc && medidaActiva(m) && !hay(regDia(e.fecha)[m.k]));
+    if (!existente && !copia && V.preguntas && falta) comoEstas(form, reg, empezar); else if (!existente) empezar();
+    $('#viejo') && ($('#viejo').onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; if (b.dataset.v === 'si') { txt.value = viejo.campos.texto; txt.dispatchEvent(new Event('input', { bubbles: true })); } else localStorage.removeItem(claveBorrador); $('#viejo').remove(); });
+    $('#comoestaba') && ($('#comoestaba').onclick = () => { if (txt.value !== textoAlAbrir) { txt.value = textoAlAbrir; txt.dispatchEvent(new Event('input', { bubbles: true })); } aviso('El texto está como al abrirla'); });
+  }
   const conf = { confianza: d.confianza ?? '', resultado: d.resultado || '' };
   $('#resul') && ($('#resul').onclick = ev => { const b = ev.target.closest('[data-res]'); if (!b) return; conf.resultado = conf.resultado === b.dataset.res ? '' : b.dataset.res; $$('#resul button').forEach(x => x.setAttribute('aria-pressed', x.dataset.res === conf.resultado)); guardarBorrador(); });
   if (tipo === 'experimento') {
@@ -1203,7 +1456,7 @@ async function vEditor(tipo, id, fechaPedida, cid = 'test') {
     $('.borrar-v', box).onclick = () => { conf.confianza = ''; box.classList.add('sin'); $('.cab b', box).textContent = '–'; $('.borrar-v', box).hidden = true; };
   }
   if (tipo === 'test') {
-    montarEscalas($('#test'), valsTest, k => S.items.get(k)?.anchors);
+    montarEscalas($('#test'), valsTest);
     $('#test').addEventListener('click', ev => {
       const b = ev.target.closest('[data-op]'); if (!b) return; const box = b.closest('[data-choice]'), k = box.dataset.choice;
       const cur = resp[k]?.value === b.dataset.op ? '' : b.dataset.op;
@@ -1212,7 +1465,7 @@ async function vEditor(tipo, id, fechaPedida, cid = 'test') {
     });
   }
   const pintarLetra = () => { const v = $('#fecha').value; $('#letra').textContent = v ? fechaLarga(v) : ''; $('#titulo').textContent = (existente && !hoja ? 'Editar · ' : '') + tituloFecha(v); };
-  $('#fecha').addEventListener('input', () => { pintarLetra(); if ($('#fecha').value) reg.fecha($('#fecha').value); }); pintarLetra();
+  $('#fecha').addEventListener('input', () => { pintarLetra(); if ($('#fecha').value) reg.fecha($('#fecha').value, !existente); }); pintarLetra();
 
   // Lugar: solo se pide en entradas nuevas
   const lugar = { nombre: e.lugar, lat: e.lat, lon: e.lon };
@@ -1272,50 +1525,34 @@ async function vEditor(tipo, id, fechaPedida, cid = 'test') {
         if (v === undefined || v === '' ) continue;
         const antes = e.datos?.respuestas?.[it.id];
         if (antes && String(antes.value) === String(v)) { r[it.id] = antes; continue; } // conserva lo que significaba al responder
-        r[it.id] = { name: it.name, type: it.type, left: it.left || '', right: it.right || '', value: it.type === 'scale' || it.type === 'number' ? +v : v, ...(it.type === 'number' && it.unit ? { unit: it.unit } : {}),
-          ...(it.type === 'scale' && it.anchors?.[v] ? { anchor: it.anchors[v] } : {}) };
+        r[it.id] = { name: it.name, type: it.type, left: it.type === 'scale' ? polosDe(it)[0] : '', right: it.type === 'scale' ? polosDe(it)[1] : '', value: it.type === 'scale' || it.type === 'number' ? +v : v, ...(it.type === 'number' && it.unit ? { unit: it.unit } : {}),
+          ...(it.type === 'scale' ? { anchor: notaDe(it, +v) } : {}) };
       }
       c.datos = { respuestas: r, c: cid, nombre: nombreTipo({ tipo, datos: { c: cid } }) };
     }
     return c;
   };
 
-  // Borrador continuo: si se cierra la app, no se pierde nada
-  let bt = 0;
-  const yaBorrador = () => { clearTimeout(bt); bt = 0; if (!form.isConnected) return; try { localStorage.setItem(claveBorrador, JSON.stringify({ id: base.id, campos: { ...recoger(), _dia: reg.cambios(), ...(marcas ? { _marcas: marcas.lista() } : {}) } })); } catch {} };
-  const guardarBorrador = () => { clearTimeout(bt); bt = setTimeout(yaBorrador, 400); };
-  alSalir = () => { if (bt) yaBorrador(); };
-  form.addEventListener('input', guardarBorrador);
-  form.addEventListener('click', guardarBorrador);
-  $('#descartar') && ($('#descartar').onclick = ev => { ev.stopPropagation(); clearTimeout(bt); alSalir = null; localStorage.removeItem(claveBorrador); navegar(); });
-
-  form.addEventListener('submit', async ev => {
-    ev.preventDefault();
-    const c = recoger(true), cambiosDia = reg.cambios();
-    if (!c.fecha) { aviso('Falta la fecha'); return; }
-    const ahora = new Date().toISOString();
-    const obj = { ...e, ...c }; delete obj._dia; delete obj._marcas;
-    obj._textoNuevo = !!existente?._textoNuevo;
-    if (txt) {
-      // Si el usuario no ha tocado el texto, se conserva el original exacto (con sus saltos de línea)
-      const igual = existente && c.texto === textoOriginal.replace(/\r\n?/g, '\n');
-      if (igual) obj.texto = textoOriginal; else if (existente) obj._textoNuevo = true;
-    } else if (!existente) obj.texto = '';
-    if (!existente) { obj.creado = ahora; obj.escrita_el = ahora; }
-    obj.editado = ahora;
-    if (!existente && !obj.texto?.trim() && tipo === 'normal' && !obj.fotos.length) {
-      if (!Object.keys(cambiosDia).length) { aviso('La entrada está vacía'); return; }
-      clearTimeout(bt); alSalir = null; await guardarDia(c.fecha, cambiosDia); localStorage.removeItem(claveBorrador); aviso('Registro del día guardado'); location.replace('#/dia/' + c.fecha); return;
-    }
-    clearTimeout(bt); alSalir = null;
-    await guardarDia(c.fecha, cambiosDia);
-    S.entradas.set(obj.id, obj);
-    await encolar('entradas', obj);
-    if (marcas) await guardarMarcas(obj, marcas.lista());
-    localStorage.removeItem(claveBorrador);
-    aviso('Guardada');
-    location.replace('#/entrada/' + obj.id);
-  });
+  let bt = 0, sucio = !!copia?.tipo, ultimo = Date.now();
+  const copiar1 = final => { clearTimeout(bt); bt = 0; localStorage.setItem(claveBorrador, JSON.stringify({ id: base.id, tipo, campos: { ...recoger(final), ...(marcas ? { _marcas: marcas.lista() } : {}) } })); };
+  const fijar = final => { reg.graba(); if (!sucio || !form.isConnected) return; sucio = false; ultimo = Date.now(); try { copiar1(final); } catch { const b = { id: base.id, tipo, campos: { ...recoger(final), ...(marcas ? { _marcas: marcas.lista() } : {}) } }; enFila(() => confirmar(b)); return; } confirmaClave(claveBorrador, confirmar); };
+  const guardarBorrador = () => { sucio = true; clearTimeout(bt); bt = setTimeout(() => { if (!form.isConnected) return; try { copiar1(false); } catch {} if (Date.now() - ultimo > 3e5) fijar(false); }, 400); };
+  alSalir = fijar;
+  const deLaEntrada = ev => !ev.target.closest('#registro,#cheq,.pend,#tiraguia,#viejo,summary,#cerrarPanel');
+  form.addEventListener('input', ev => { if (deLaEntrada(ev)) guardarBorrador(); });
+  form.addEventListener('click', ev => { if (deLaEntrada(ev) && ev.target.closest('button')) guardarBorrador(); });
+  form.addEventListener('submit', ev => { ev.preventDefault(); history.back(); });
+}
+/** Al abrir una entrada nueva: las preguntas del día. Todo es opcional y se guarda solo */
+function comoEstas(form, reg, fin) {
+  const d = document.createElement('div'); d.id = 'cheq'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', '¿Cómo estás?');
+  d.innerHTML = `<div class="chf" style="background-image:url(i/esc-${escena()}.webp)"></div><div class="chc"><h2>¿Cómo estás?</h2><label class="chd"><span id="chl"></span><input type="date" aria-label="Día" value="${esc($('#fecha').value)}" max="${diaDiario()}"></label><div class="card" id="chr"></div></div><div class="chb"><button type="button" class="prim" id="chok">Continuar</button></div>`;
+  form.appendChild(d); document.body.classList.add('cheq'); barraColor(ESCENA[escena()]);
+  const letra = () => { $('#chl').textContent = fechaLarga($('#fecha').value); }; letra();
+  const r = montarRegistro($('#chr'), $('#fecha').value);
+  let hecho = false; const cerrar = () => { if (hecho) return; hecho = true; r.graba(); reg.fecha($('#fecha').value); suelta(); document.body.classList.remove('cheq'); barraColor(); quitarPanel(d); if (form.isConnected) fin(); }, suelta = alAtras(cerrar);
+  $('input[type=date]', d).onchange = ev => { if (!ev.target.value) return; $('#fecha').value = ev.target.value; r.fecha(ev.target.value, true); $('#fecha').dispatchEvent(new Event('input', { bubbles: true })); letra(); };
+  $('#chok').onclick = cerrar;
 }
 
 /* ---- Lectura de una entrada ---- */
@@ -1324,6 +1561,7 @@ function vEntrada(id, irA) {
   if (!e || e.borrado) { poner('Entrada', '<p class="vacio">No encuentro esta entrada.</p>', {atras:true}); return; }
   const d = e.datos || {};
   const orden = ordenadas().filter(x => palabrasDe(x) || x.id === e.id || x.tipo === 'test'), pos = orden.indexOf(e), vecinas = [orden[pos + 1], pos > 0 ? orden[pos - 1] : null];
+  const ver = (e.etiquetas || []).filter(t => !oculto('etiqueta', t));
   const otra = e.tipo === 'normal' && !e.texto && (e.fotos || []).length ? vivas().find(x => x.id !== e.id && x.fecha === e.fecha && x.tipo === 'normal' && x.texto) : null;
   poner(tituloFecha(e.fecha), `
     <div class="meta"><span>${esc(fechaLarga(e.fecha))}</span>${e.tipo !== 'normal' ? `<span class="tipo">${esc(nombreTipo(e))}${e.estado === 'abierto' ? ' · abierto' : ''}</span>` : ''}
@@ -1335,17 +1573,18 @@ function vEntrada(id, irA) {
         <label>Confianza</label>${hay(d.confianza) ? `<b>${esc(d.confianza)}</b>/100` : '–'}
         <label>Después · hechos</label>${d.hechos ? '<p class="texto" id="pHechos"></p>' : `<p class="abierto">Abierto. <a href="#/escribir/${esc(e.id)}">Rellenar el después</a></p>`}${d.resultado ? `<p class="sello ${esc(d.resultado)}">La predicción ${RESULTADOS[d.resultado] || ''}</p>` : ''}</div>` : ''}
     ${e.tipo === 'test' ? `<div class="card">${Object.values(d.respuestas || {}).map(a => a.type === 'scale'
-        ? `<div class="barra"><span>${esc(a.name)}</span><i><em style="width:${Math.max(0, Math.min(10, +a.value)) * 10}%;${cielo(a.value)}"></em></i><b>${esc(a.value)}</b></div>`
+        ? `<div class="resu"><b style="${cielo(a.value)}">${esc(a.value)}</b><span><strong>${esc(a.name)}</strong>${esc(a.anchor || '')}<small>De «${esc(a.left || 'Nada')}» a «${esc(a.right || 'Al máximo')}»</small></span></div>`
         : `<p class="peq"><span class="mute">${esc(a.name)}:</span> ${esc(a.value)}${a.unit ? ' ' + esc(a.unit) : ''}</p>`).join('') || '<p class="mute">Sin respuestas</p>'}</div>` : ''}
-    ${e.texto ? '<div class="card"><button type="button" id="marcar" class="bmarcar">' + IC.marca + 'Marcar</button><p class="texto" id="pTexto"></p></div>' : ''}
+    ${e.texto ? `<div class="card hojal">${V.discreto ? '' : `<button type="button" id="marcar" class="bmarcar">${IC.marca}Marcar</button>`}<p class="texto" id="pTexto"></p></div>` : ''}
     ${(e.fotos || []).map((f, i) => `<img class="foto" data-foto="${esc(f)}" alt="Foto ${i + 1}">`).join('')}
     ${numerosHTML(regDia(e.fecha))}
     <p class="peq"><a href="#/dia/${esc(e.fecha)}">Registro del día</a></p>
-    ${(e.etiquetas || []).length ? `<div class="chips" style="margin:12px 0">${e.etiquetas.map(t => `<a class="chip" href="#/historial?etiqueta=${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</div>` : ''}
+    ${ver.length ? `<div class="chips" style="margin:12px 0">${ver.map(t => `<a class="chip" href="#/?etiqueta=${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</div>` : ''}
+    <div class="leer"><button id="leida">${im('leida')}<span>Marcar como leída</span></button><p class="mute peq" id="nleida"></p></div>
     <div class="fila" style="margin-top:16px"><button id="editar">Editar</button><button id="copiar">Copiar</button><button id="borrar" class="peligro">Borrar</button></div>
     ${vecinas.some(Boolean) ? `<div class="vecinas">${vecinas.map((v, i) => v ? `<a href="#/entrada/${esc(v.id)}"><small class="mute">${i ? 'Siguiente' : 'Anterior'}</small><b>${esc(tituloFecha(v.fecha))}</b></a>` : '<span></span>').join('')}</div>` : ''}
     ${otra ? `<button id="pasar" style="width:100%;margin-top:8px">Pasar ${e.fotos.length === 1 ? 'la foto' : 'las fotos'} a la otra entrada de este día</button>` : ''}
-  `, { atras: true, tab: 'historial' });
+  `, { atras: true, tab: 'inicio' });
   $$('.vecinas a').forEach(a => a.onclick = ev => { ev.preventDefault(); location.replace(a.getAttribute('href')); });
   if (otra) $('#pasar').onclick = async () => {
     const o = structuredClone(otra), ahora = new Date().toISOString();
@@ -1355,7 +1594,11 @@ function vEntrada(id, irA) {
     aviso('Hecho'); location.replace('#/entrada/' + o.id);
   };
   // textContent: se muestra exactamente lo guardado
-  if ($('#pTexto')) montarLectura(e, irA);
+  if ($('#pTexto')) { if (V.discreto) $('#pTexto').textContent = publico(e); else montarLectura(e, irA); }
+  const pintarLeida = () => { const l = lecturas(e.id); $('#nleida').innerHTML = l.length ? `Leída ${vecesTxt(l.length)}. La última, el ${corta(diaDiario(new Date(l[l.length - 1])))}. <button type="button" id="noleida">Quitar esta</button>` : 'Aún no la has marcado como leída.'; $('#noleida') && ($('#noleida').onclick = () => leer(l.slice(0, -1))); };
+  const leer = l => { const id = 'lectura-' + e.id; guardarYa({ ...(S.entradas.get(id) || filaVacia(id, 'lectura', e.fecha)), datos: { entrada: e.id, veces: l } }); pintarLeida(); };
+  $('#leida').onclick = ev => { leer([...lecturas(e.id), new Date().toISOString()]); const i = $('.i3', ev.currentTarget); i.classList.remove('salta'); void i.offsetWidth; i.classList.add('salta'); };
+  pintarLeida();
   if ($('#pPred')) $('#pPred').textContent = d.prediccion || '';
   if ($('#pHechos')) $('#pHechos').textContent = d.hechos || '';
   cargarFotos(vista());
@@ -1366,46 +1609,6 @@ function vEntrada(id, irA) {
     if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = '¿Seguro? Toca otra vez'; setTimeout(() => { if (b.isConnected) { delete b.dataset.seguro; b.textContent = 'Borrar'; } }, 4000); return; }
     e.borrado = true; e.editado = new Date().toISOString(); await encolar('entradas', e); aviso('Borrada (se conserva en la hoja)'); history.back();
   };
-}
-
-/* ---- Historial ---- */
-function vHistorial(q) {
-  const estado = { q: q.get('q') || '', et: q.get('etiqueta') || '', tipo: q.get('tipo') || '', limite: 60 };
-  const tags = etiquetasUsadas();
-  poner('Historial', `
-    <input type="search" id="buscar" placeholder="Buscar en el diario" value="${esc(estado.q)}" aria-label="Buscar">
-    <div class="chips" id="tipos" style="margin-top:8px">${[['', 'Todas'], ['normal', 'Entradas'], ['test', 'Cuestionarios'], ['experimento', 'Experimentos'], ['abierto', 'Abiertos']].map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${estado.tipo === k}">${n}</button>`).join('')}</div>
-    <div class="chips" id="tags" style="margin-top:6px;max-height:84px;overflow:auto">${tags.map(t => `<button class="chip" data-t="${esc(t)}" aria-pressed="${estado.et === t}">${esc(t)}</button>`).join('')}</div>
-    ${temas().length ? `<div class="chips" style="margin-top:6px;max-height:84px;overflow:auto">${temas().map(t => `<a class="chip tm" style="--h:${+t.datos.h || 0}" href="#/tema/${esc(t.id)}">${IC.marca}${esc(t.datos.nombre)}</a>`).join('')}</div>` : ''}
-    <p class="mute peq" id="cuenta"></p><div id="lista"></div>`, { tab: 'historial' });
-  const pintar = () => {
-    const palabras = norm(estado.q).split(/\s+/).filter(Boolean);
-    const res = ordenadas().filter(e => {
-      if (estado.et && !(e.etiquetas || []).includes(estado.et)) return false;
-      if (estado.tipo === 'abierto') { if (!(e.tipo === 'experimento' && e.estado === 'abierto')) return false; }
-      else if (estado.tipo && e.tipo !== estado.tipo) return false;
-      if (!palabras.length) return true;
-      const h = norm([e.texto, (e.etiquetas || []).join(' '), e.lugar, tituloFecha(e.fecha), e.datos?.prediccion, e.datos?.hechos,
-        ...Object.values(e.datos?.respuestas || {}).map(a => a.type === 'text' ? a.value : '')].join(' '));
-      return palabras.every(p => h.includes(p));
-    });
-    $('#cuenta').textContent = res.length + (res.length === 1 ? ' entrada' : ' entradas') + ' · ' + nPal(res.reduce((a, e) => a + palabrasDe(e), 0));
-    let mes = '', html = '';
-    for (const e of res.slice(0, estado.limite)) {
-      const m = e.fecha.slice(0, 7);
-      if (m !== mes) { mes = m; html += `<div class="mes">${MESES[+m.slice(5) - 1]} ${m.slice(0, 4)}</div>`; }
-      html += filaEntrada(e, estado.q);
-    }
-    if (res.length > estado.limite) html += '<button id="mas" style="width:100%">Ver más</button>';
-    $('#lista').innerHTML = html || '<p class="vacio">Nada por aquí.</p>';
-    $('#mas') && ($('#mas').onclick = () => { estado.limite += 100; pintar(); });
-    const p = new URLSearchParams(); if (estado.q) p.set('q', estado.q); if (estado.et) p.set('etiqueta', estado.et); if (estado.tipo) p.set('tipo', estado.tipo);
-    history.replaceState(null, '', '#/historial' + (p.toString() ? '?' + p : ''));
-  };
-  let t; $('#buscar').addEventListener('input', ev => { clearTimeout(t); t = setTimeout(() => { estado.q = ev.target.value; estado.limite = 60; pintar(); }, 150); });
-  $('#tipos').onclick = ev => { const b = ev.target.closest('[data-k]'); if (!b) return; estado.tipo = b.dataset.k; $$('#tipos .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); pintar(); };
-  $('#tags').onclick = ev => { const b = ev.target.closest('[data-t]'); if (!b) return; estado.et = estado.et === b.dataset.t ? '' : b.dataset.t; $$('#tags .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === estado.et)); pintar(); };
-  pintar();
 }
 
 /* ---- Calendario ---- */
@@ -1440,13 +1643,10 @@ function vDia(f) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f || '')) { location.replace('#/calendario'); return; }
   const suyas = ordenadas().filter(e => e.fecha === f);
   poner(tituloFecha(f), `<div class="mesnav"><button id="ant" aria-label="Día anterior">‹</button><b>${esc(fechaLarga(f))}</b><button id="sig" aria-label="Día siguiente"${f >= hoy ? ' disabled' : ''}>›</button></div>
-    <form data-editando><div class="card" id="registro"></div><button class="prim" style="width:100%">Guardar</button></form>
+    <div data-editando class="card" id="registro"></div>
     <h2>Entradas de este día</h2>${suyas.map(e => filaEntrada(e)).join('') || '<p class="mute">Sin entradas.</p>'}
     <button id="esc" style="width:100%">＋ Escribir una entrada de este día</button>`, { atras: true, tab: 'calendario' });
-  const reg = montarRegistro($('#registro'), f);
-  const guardar = () => { const c = reg.cambios(); if (!Object.keys(c).length) return false; guardarDia(f, c); reg.limpio(); return true; };
-  alSalir = guardar;
-  $('form', vista()).onsubmit = ev => { ev.preventDefault(); aviso(guardar() ? 'Guardado' : 'No hay cambios'); };
+  const reg = montarRegistro($('#registro'), f); alSalir = reg.graba;
   $('#ant').onclick = () => location.replace('#/dia/' + masDias(f, -1));
   $('#sig').onclick = () => location.replace('#/dia/' + masDias(f, 1));
   $('#esc').onclick = () => location.hash = '#/escribir?tipo=normal' + (f === hoy ? '' : '&fecha=' + f);
@@ -1455,8 +1655,8 @@ function vDia(f) {
 /* ---- Qué registro cada día ---- */
 function vMedidas() {
   const abiertas = new Set();
-  poner('Qué registro cada día', '<p class="mute peq">Activa lo que quieras apuntar. En las escalas puedes cambiar lo que significa cada número: cuanto más concreto, menos cambia tu criterio con el tiempo.</p><div id="ms"></div>', { atras: true, tab: 'mas' });
-  const pintar = () => { $('#ms').innerHTML = MEDIDAS.map(m => `<div class="card" data-m="${m.k}"><label class="op"><span>${esc(m.n)}${m.pal ? '' : uniP(m)}</span><input type="checkbox" data-on${medidaActiva(m) ? ' checked' : ''}></label>
+  poner('Qué registro cada día', '<p class="mute peq">Activa lo que quieras apuntar. En las escalas puedes cambiar lo que significa cada número: cuanto más concreto, menos cambia tu criterio con el tiempo.</p><div id="ms"></div>', { atras: true });
+  const pintar = () => { $('#ms').innerHTML = MEDIDAS.filter(m => !oculto('medida', m.k)).map(m => `<div class="card" data-m="${m.k}"><label class="op"><span>${esc(m.n)}${m.pal ? '' : uniP(m)}</span><input type="checkbox" data-on${medidaActiva(m) ? ' checked' : ''}></label>
     ${m.esc ? `<details class="toda"${abiertas.has(m.k) ? ' open' : ''}><summary>Qué significa cada número</summary>${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<div class="anc"><b>${n}</b><textarea rows="2" data-a="${n}" aria-label="${esc(m.n)} ${n}">${esc(definicion(m.k, n))}</textarea></div>`).join('')}</details>` : ''}</div>`).join(''); };
   pintar();
   $('#ms').addEventListener('change', ev => {
@@ -1471,39 +1671,32 @@ const tituloNota = n => (String(n.texto || '').split(/\r?\n/).find(l => l.trim()
 function vNotas() {
   const lista = [...S.notas.values()].filter(n => !n.borrado).sort((a, b) => (b.editado || b.creado || '').localeCompare(a.editado || a.creado || ''));
   poner('Notas', `<button class="prim grande" id="nuevaNota">＋ Nueva nota</button><div style="margin-top:12px">${lista.map(n => `<a class="card ent" href="#/nota/${esc(n.id)}"><div class="t"><b>${esc(tituloNota(n))}</b></div>
-    <p>${esc(String(n.texto || '').replace(/\s+/g, ' ').trim().slice(tituloNota(n).length, 200))}</p></a>`).join('') || '<p class="vacio">Sin notas.</p>'}</div>`, { atras: true, tab: 'mas' });
+    <p>${esc(String(n.texto || '').replace(/\s+/g, ' ').trim().slice(tituloNota(n).length, 200))}</p></a>`).join('') || '<p class="vacio">Sin notas.</p>'}</div>`, { atras: true });
   $('#nuevaNota').onclick = () => location.hash = '#/nota/nueva';
 }
-function vNota(id) {
+function vNota(id, sinGuardar) {
   const existente = id !== 'nueva' ? S.notas.get(id) : null;
-  if (id !== 'nueva' && !existente) { poner('Nota', '<p class="vacio">No encuentro esta nota.</p>', { atras: true, tab: 'mas' }); return; }
-  let b = null; const claveB = 'borrador:nota:' + (existente ? id : 'nueva'); try { b = JSON.parse(localStorage.getItem(claveB) || 'null'); } catch {}
-  if (b && !existente && !(b.texto || '').trim()) b = null;
-  const n = existente ? structuredClone(existente) : { id: b?.id || rid(), texto: '', etiquetas: [], creado: '', escrita_el: '', editado: '', origen: 'app', borrado: false };
+  if (id !== 'nueva' && !existente && !sinGuardar) { poner('Nota', '<p class="vacio">No encuentro esta nota.</p>', { atras: true }); return; }
+  const n = existente ? structuredClone(existente) : { id: id === 'nueva' ? rid() : id, texto: '', etiquetas: [] }, claveB = 'borrador:nota:' + n.id;
+  if (id === 'nueva') history.replaceState(history.state, '', '#/nota/' + n.id + '?nueva=1');
   const et = campoEtiquetas(n.etiquetas);
   poner(existente ? tituloNota(n) : 'Nueva nota', `<form data-editando class="fhoja">
     <textarea id="txt" class="hoja" aria-label="Nota"></textarea><div id="et">${et.html}</div>
     <div id="panel" hidden><p class="mute" id="nPal"></p>${existente?.escrita_el ? `<p class="mute peq">Creada el ${esc(fechaHora(existente.escrita_el))}</p>` : ''}
     ${existente ? '<div class="fila" style="margin-top:10px"><button type="button" id="copiar">Copiar</button><button type="button" id="borrar" class="peligro">Borrar</button></div>' : ''}
     <button type="button" class="prim" id="cerrarPanel">Volver a escribir</button></div>
-  </form>`, { atras: true, tab: 'mas', hoja: true });
-  const txt = $('#txt'), original = existente?.texto || '';
-  txt.value = b && b.id === n.id ? b.texto : original;
-  txt.addEventListener('input', () => { try { localStorage.setItem(claveB, JSON.stringify({ id: n.id, texto: txt.value })); } catch {} });
+  </form>`, { atras: true, hoja: true });
+  const txt = $('#txt'), form = $('form', vista()); txt.value = n.texto || ''; let sucio = false;
+  const copiar1 = () => { try { localStorage.setItem(claveB, JSON.stringify({ id: n.id, texto: txt.value, etiquetas: et.lista() })); } catch {} };
+  form.addEventListener('input', () => { sucio = true; copiar1(); }); form.addEventListener('click', ev => { if (ev.target.closest('#et button')) { sucio = true; setTimeout(copiar1); } });
+  alSalir = final => { if (!sucio || !form.isConnected) return; sucio = false; if (final) et.valor(); copiar1(); confirmaClave(claveB, confirmarNota); };
   et.montar($('#et input'));
   montarHoja($('form', vista()), txt); if (!existente) txt.focus();
-  $('form').onsubmit = async ev => {
-    ev.preventDefault();
-    const igual = existente && txt.value === original.replace(/\r\n?/g, '\n');
-    const obj = { ...n, etiquetas: et.valor(), editado: new Date().toISOString() };
-    if (igual) obj.texto = original; else { obj.texto = txt.value; if (existente) obj._textoNuevo = true; }
-    if (!existente) { if (!obj.texto.trim()) { aviso('La nota está vacía'); return; } obj.creado = obj.escrita_el = obj.editado; }
-    S.notas.set(obj.id, obj); await encolar('notas', obj); localStorage.removeItem(claveB); aviso('Nota guardada'); location.replace('#/notas');
-  };
+  form.onsubmit = ev => ev.preventDefault();
   $('#copiar') && ($('#copiar').onclick = async () => { try { await navigator.clipboard.writeText(existente.texto); aviso('Copiada'); } catch { aviso('No se pudo copiar'); } });
   $('#borrar') && ($('#borrar').onclick = async ev => {
     const bt = ev.currentTarget; if (!bt.dataset.seguro) { bt.dataset.seguro = 1; bt.textContent = '¿Seguro? Toca otra vez'; return; }
-    const obj = { ...existente, borrado: true, editado: new Date().toISOString() }; S.notas.set(obj.id, obj); await encolar('notas', obj); aviso('Nota borrada'); location.replace('#/notas');
+    sucio = false; alSalir = null; localStorage.removeItem(claveB); const obj = { ...S.notas.get(id), borrado: true, editado: new Date().toISOString() }; S.notas.set(obj.id, obj); await encolar('notas', obj); aviso('Nota borrada'); location.replace('#/notas');
   });
 }
 
@@ -1527,16 +1720,16 @@ function resumenSiento() {
 }
 /** Lo que se esperaba frente a lo que pasó, con los experimentos que tienen resultado */
 function resumenExp() {
-  const l = vivas().filter(e => e.tipo === 'experimento' && RESULTADOS[e.datos?.resultado]); if (!l.length) return '';
+  const l = [...vivas().filter(e => e.tipo === 'experimento' && RESULTADOS[e.datos?.resultado]), ...deTipo('fragmento').filter(f => especialDe(f) === 'tema-experimento' && RESULTADOS[f.datos.resultado] && entradaDe(f))]; if (!l.length) return '';
   const n = k => l.filter(e => e.datos.resultado === k).length, c = l.filter(e => hay(e.datos.confianza)).map(e => ({ v: +e.datos.confianza }));
   return `<div class="card"><h3>Mis predicciones</h3><div class="tresn"><div><b>${n('si')}</b>se cumplieron</div><div><b>${n('parte')}</b>en parte</div><div><b>${n('no')}</b>no se cumplieron</div></div>${c.length ? `<p class="mute peq">Confianza media al predecir: ${Math.round(mediaDe(c))} de 100, en ${c.length} ${c.length === 1 ? 'experimento' : 'experimentos'}.</p>` : ''}</div>`;
 }
 function vGraficas() {
   const ss = series();
   const st = { k: sessionStorage.getItem('graf_k') || 'animo', r: sessionStorage.getItem('graf_r') || '90' };
-  poner('Gráficas', `<select id="serie" aria-label="Dato">${ss.map(s => `<option value="${esc(s.k)}"${s.k === st.k ? ' selected' : ''}>${esc(s.n)}</option>`).join('')}</select>
+  poner('Gráficas', `<a class="tesela ancha" href="#/comparar">${im('comparar')}<span><b>Comparar</b>¿Es siempre como ahora?</span></a><select id="serie" aria-label="Dato">${ss.map(s => `<option value="${esc(s.k)}"${s.k === st.k ? ' selected' : ''}>${esc(s.n)}</option>`).join('')}</select>
     <div class="chips" id="rango" style="margin:8px 0 12px">${[['30', '30 días'], ['90', '3 meses'], ['365', '1 año'], ['0', 'Todo']].map(([k, n]) => `<button class="chip" data-r="${k}" aria-pressed="${st.r === k}">${n}</button>`).join('')}</div>
-    <div class="card" id="g"></div><div class="card" id="sem"></div>${resumenSiento()}${resumenExp()}`, { atras: true, tab: 'mas' });
+    <div class="card" id="g"></div><div class="card" id="sem"></div>${resumenSiento()}${resumenExp()}`, { tab: 'graficas' });
   const pintar = () => {
     sessionStorage.setItem('graf_k', st.k); sessionStorage.setItem('graf_r', st.r);
     const s = ss.find(x => x.k === st.k) || ss[0];
@@ -1589,9 +1782,9 @@ function subidas(l, v) {
 }
 function vComparar(kPedida) {
   const ops = NUMS.filter(m => serieDia(m.k).length);
-  if (!ops.length) { poner('Comparar', '<p class="vacio">Aún no hay días registrados. Marca tu ánimo en Escribir para empezar.</p>', { atras: true, tab: 'mas' }); return; }
+  if (!ops.length) { poner('Comparar', '<p class="vacio">Aún no hay días registrados. Marca tu ánimo en Escribir para empezar.</p>', { atras: true }); return; }
   let k = ops.some(o => o.k === kPedida) ? kPedida : (ops.some(o => o.k === 'animo') ? 'animo' : ops[0].k), con = sessionStorage.getItem('comp_con') || '';
-  poner('Comparar', `<select id="ck1" aria-label="Dato">${ops.map(o => `<option value="${o.k}"${o.k === k ? ' selected' : ''}>${esc(o.n)}${uniP(o)}</option>`).join('')}</select><div id="co"></div>`, { atras: true, tab: 'mas' });
+  poner('Comparar', `<select id="ck1" aria-label="Dato">${ops.map(o => `<option value="${o.k}"${o.k === k ? ' selected' : ''}>${esc(o.n)}${uniP(o)}</option>`).join('')}</select><div id="co"></div>`, { atras: true });
   const pintar = () => {
     const m = MED[k], l = serieDia(k), u = l[l.length - 1], hoy = diaDiario(), otros = l.slice(0, -1);
     const mas = otros.filter(p => p.v > u.v).length, igual = otros.filter(p => p.v === u.v).length, menos = otros.length - mas - igual;
@@ -1640,38 +1833,56 @@ function vComparar(kPedida) {
 /* ---- Compartir con quien yo quiera (texto tal cual, elegido por el usuario) ---- */
 function vCompartir() {
   const hoy = diaDiario(), ult = localStorage.getItem('compartido') || '', P = { entradas: true, dias: true, tests: true, exps: true, listas: false, sucesos: false };
-  const st = { desde: ult || masDias(hoy, -7), hasta: hoy, fuera: new Set(), temas: new Set() };
+  const st = { desde: ult || masDias(hoy, -7), hasta: hoy, fuera: new Set(), temas: new Set(), priv: false }, ver = (t, id) => (st.priv && !V.discreto) || !esPriv(t, id);
   poner('Compartir', `<p class="mute" style="margin-top:0">Reúne lo que elijas para tu psicóloga, para Claude o para ti. Va escrito tal cual lo escribiste.</p>
     <div class="chips" id="cp">${[...(ult ? [[ult, 'Desde la última vez']] : []), [masDias(hoy, -7), '7 días'], [masDias(hoy, -14), '14 días'], [masDias(hoy, -30), '30 días']].map(([f, n]) => `<button class="chip" data-d="${f}">${n}</button>`).join('')}</div>
     <div class="fila" style="margin-top:10px"><div><label for="cd1" style="margin-top:0">Desde</label><input type="date" id="cd1" max="${hoy}"></div><div><label for="cd2" style="margin-top:0">Hasta</label><input type="date" id="cd2" max="${hoy}"></div></div>
     <div class="card" id="cq" style="margin-top:12px">${[['entradas', 'Entradas'], ['dias', 'Registro de cada día'], ['tests', 'Cuestionarios'], ['exps', 'Experimentos'], ['listas', 'Mis listas, con lo que ha cambiado'], ...(sucesos().length ? [['sucesos', 'Sucesos']] : [])].map(([q, n]) => `<label class="op"><span>${n}</span><input type="checkbox" data-q="${q}"${P[q] ? ' checked' : ''}></label>`).join('')}
-      ${temas().length ? `<p class="mute peq" style="margin:10px 0 0">Fragmentos de estos temas, de cualquier fecha</p><div class="chips" id="ct">${temas().map(t => `<button type="button" class="chip tm" style="--h:${+t.datos.h || 0}" aria-pressed="false" data-t="${esc(t.id)}">${esc(t.datos.nombre)}</button>`).join('')}</div>` : ''}</div>
-    <h2>Qué va dentro</h2><p class="mute peq">Quita lo que no quieras enseñar.</p><div id="cl"></div>
+      ${temas().length ? `<p class="mute peq" style="margin:10px 0 0">Fragmentos de estos temas, de cualquier fecha</p><div class="chips" id="ct">${temas().filter(t => !esPriv('tema', t.id)).map(t => `<button type="button" class="chip tm" style="--h:${+t.datos.h || 0}" aria-pressed="false" data-t="${esc(t.id)}">${esc(t.datos.nombre)}</button>`).join('')}</div>` : ''}</div>
+    <h2>Qué va dentro</h2><p class="mute peq">Quita lo que no quieras enseñar.</p>
+    ${(ajustes().privado || []).length && !V.discreto ? `<div class="card" id="cpv"><label class="op" style="margin:0"><span>${im('privado', 'p')} Incluir también lo privado</span><input type="checkbox" id="cpr"></label><div id="cpd"></div></div>` : ''}<div id="cl"></div>
     <details class="card"><summary>Ver el texto completo</summary><p class="texto" id="cv"></p></details>
-    <div class="fijo"><p class="mute peq" id="cn"></p><div class="fila">${navigator.share ? '<button class="prim" id="c1">Compartir</button>' : ''}<button id="c2">Copiar</button><button id="c3">PDF</button></div></div>`, { atras: true, tab: 'mas' });
+    <div class="fijo"><p class="mute peq" id="cn"></p><div class="fila">${navigator.share ? '<button class="prim" id="c1">Compartir</button>' : ''}<button id="c2">Copiar</button><button id="c3">PDF</button></div></div>`, { atras: true });
   const en = f => f >= st.desde && f <= st.hasta;
-  const elegibles = () => vivas().filter(e => en(e.fecha) && (e.tipo === 'normal' ? P.entradas && e.texto : e.tipo === 'test' ? P.tests : P.exps)).sort((a, b) => (a.fecha + a.creado).localeCompare(b.fecha + b.creado));
+  const elegibles = () => vivas().filter(e => en(e.fecha) && (st.priv || !entradaPriv(e)) && (e.tipo === 'normal' ? P.entradas && e.texto : e.tipo === 'test' ? P.tests : P.exps)).sort((a, b) => (a.fecha + a.creado).localeCompare(b.fecha + b.creado));
+  /** Un fragmento de otro tema que pisa algo privado no sale */
+  const solapa = f => { const u = ubicar(f); return f.datos.temas.some(t => esPriv('tema', t)) || (u && trozosPriv(entradaDe(f)).l.some(z => z.ini < u.fin && z.fin > u.ini)); };
+  /** Párrafos con las palabras de un tema privado que no están marcados: se avisa, y decide él */
+  let dudas = [];
+  const buscarDudas = () => {
+    dudas = []; if (st.priv || V.discreto) return;
+    const ts = temas().filter(t => esPriv('tema', t.id)).map(t => ({ t, cs: norm([t.datos.nombre, t.datos.palabras].join(',')).split(',').map(x => x.trim()).filter(x => x.length > 2) }));
+    if (ts.length) for (const e of elegibles()) { if (st.fuera.has(e.id)) continue; const z = trozosPriv(e); if (z.perdidos) dudas.push({ e, perdido: true }); for (const m of String(e.texto || '').matchAll(/[^\r\n]+/g)) { const h = norm(m[0]), x = ts.find(x => x.cs.some(c => h.includes(c))); if (x && !z.l.some(p => p.ini <= m.index + 1 && p.fin >= m.index + m[0].trimEnd().length - 1)) dudas.push({ e, t: x.t, ini: m.index, fin: m.index + m[0].length }); } }
+  };
+  const pintarDudas = () => {
+    const c = $('#cpd'); if (!c) return; buscarDudas();
+    c.innerHTML = st.priv ? '<p class="falta" style="margin-top:8px">Ahora mismo saldría todo, también lo privado.</p>' : dudas.length ? `<p class="falta" style="margin-top:10px">${dudas.length === 1 ? 'Este párrafo puede ser privado y saldría' : 'Estos ' + dudas.length + ' párrafos pueden ser privados y saldrían'}:</p>${dudas.slice(0, 30).map((x, i) => `<div class="duda"><small class="mute">${esc(tituloFecha(x.e.fecha))}</small><p></p>${x.perdido ? '' : `<button type="button" data-du="${i}">Quitarlo</button>`}</div>`).join('')}` : '<p class="mute peq" style="margin:8px 0 0">Lo que has marcado como privado no sale.</p>';
+    $$('.duda p', c).forEach((p, i) => { const x = dudas[i]; p.textContent = x.perdido ? 'Aquí hay un trozo marcado como privado que ya no está igual en el texto. Revisa la entrada.' : x.e.texto.slice(x.ini, x.fin); });
+  };
   const texto = () => {
     const l = [corta(st.desde) + ' – ' + corta(st.hasta)], rs = registros();
-    if (P.dias) { const d = [...rs].filter(([f, r]) => en(f) && MEDIDAS.some(m => hay(r[m.k]))).sort((a, b) => a[0].localeCompare(b[0])); if (d.length) l.push('REGISTRO DE CADA DÍA\n' + d.map(([f, r]) => tituloFecha(f) + ': ' + MEDIDAS.filter(m => hay(r[m.k])).map(m => m.pal ? 'He sentido ' + r[m.k] : nombreMed(m.k) + ' ' + r[m.k] + (m.esc ? '/10' : uni(m))).join('; ')).join('\n')); }
-    for (const e of elegibles()) if (!st.fuera.has(e.id)) l.push(comoTexto(e, true));
-    for (const t of temas()) if (st.temas.has(t.id)) { const fs = fragmentosTema(t.id).reverse(); if (fs.length) l.push('TEMA: ' + t.datos.nombre + '\n\n' + fs.map(f => tituloFecha(entradaDe(f).fecha) + '\n' + f.texto).join('\n\n')); }
+    if (P.dias) { const d = [...rs].filter(([f, r]) => en(f) && MEDIDAS.some(m => hay(r[m.k]) && ver('medida', m.k))).sort((a, b) => a[0].localeCompare(b[0])); if (d.length) l.push('REGISTRO DE CADA DÍA\n' + d.map(([f, r]) => tituloFecha(f) + ': ' + MEDIDAS.filter(m => hay(r[m.k]) && ver('medida', m.k)).map(m => m.pal ? 'He sentido ' + r[m.k] : nombreMed(m.k) + ' ' + r[m.k] + (m.esc ? '/10' : uni(m))).join('; ')).join('\n')); }
+    for (const e of elegibles()) if (!st.fuera.has(e.id)) l.push(comoTexto(e, true, !st.priv));
+    for (const t of temas()) if (st.temas.has(t.id)) { const fs = fragmentosTema(t.id).reverse().filter(f => st.priv || (!entradaPriv(entradaDe(f)) && !solapa(f))); if (fs.length) l.push('TEMA: ' + t.datos.nombre + '\n\n' + fs.map(f => tituloFecha(entradaDe(f).fecha) + '\n' + f.texto).join('\n\n')); }
     if (P.listas) for (const x of listas()) {
+      if (!ver('lista', x.id)) continue;
       const is = ideasDe(x.id); if (!is.length) continue;
       l.push('LISTA: ' + x.datos.nombre + '\n\n' + is.filter(i => !i.datos.fin || en(i.datos.fin)).map(i => '- ' + i.texto + (i.datos.fin ? `\n  (ya no es así desde el ${corta(i.datos.fin)})` : `\n  (desde el ${corta(i.datos.desde)})`) + (i.datos.antes || []).filter(a => en(a.hasta)).map(a => `\n  Antes, hasta el ${corta(a.hasta)}: ${a.texto}`).join('')).join('\n'));
     }
-    if (P.sucesos) for (const x of sucesos()) { const vs = vecesDe(x.id).filter(v => en(v.fecha)).reverse(); if (vs.length) l.push('SUCESO: ' + x.datos.nombre + ' (' + vecesTxt(vs.length) + ')\n\n' + vs.map(v => tituloFecha(v.datos.cuando.slice(0, 10)) + ' ' + v.datos.cuando.slice(11) + (v.texto ? '\n' + v.texto : '')).join('\n\n')); }
+    if (P.sucesos) for (const x of sucesos()) { if (!ver('suceso', x.id)) continue; const vs = vecesDe(x.id).filter(v => en(v.fecha)).reverse(); if (vs.length) l.push('SUCESO: ' + x.datos.nombre + ' (' + vecesTxt(vs.length) + ')\n\n' + vs.map(v => tituloFecha(v.datos.cuando.slice(0, 10)) + ' ' + v.datos.cuando.slice(11) + (v.texto ? '\n' + v.texto : '')).join('\n\n')); }
     return l.join('\n\n———\n\n');
   };
   const pintar = () => {
     $('#cd1').value = st.desde; $('#cd2').value = st.hasta; $$('#cp .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === st.desde && st.hasta === hoy));
     const es = elegibles();
     $('#cl').innerHTML = es.map(e => `<label class="elige"><input type="checkbox" data-e="${esc(e.id)}"${st.fuera.has(e.id) ? '' : ' checked'}><span><b>${esc(tituloFecha(e.fecha))}</b>${e.tipo !== 'normal' ? ` <span class="tipo">${esc(nombreTipo(e))}</span>` : ''}<small></small></span></label>`).join('') || '<p class="vacio">No hay entradas en estas fechas.</p>';
-    $$('#cl small').forEach((s, i) => { s.textContent = (es[i].texto || es[i].datos?.prediccion || Object.values(es[i].datos?.respuestas || {}).find(a => a.type === 'text')?.value || '').replace(/\s+/g, ' ').slice(0, 110); });
+    $$('#cl small').forEach((s, i) => { s.textContent = ((st.priv ? es[i].texto : publico(es[i])) || es[i].datos?.prediccion || Object.values(es[i].datos?.respuestas || {}).find(a => a.type === 'text')?.value || '').replace(/\s+/g, ' ').slice(0, 110); });
     resumen();
   };
-  const resumen = () => { const t = texto(); $('#cv').textContent = t; $('#cn').textContent = nPal(palabras(t)); };
+  const resumen = () => { pintarDudas(); const t = texto(); $('#cv').textContent = t; $('#cn').textContent = nPal(palabras(t)); };
   const hecho = () => localStorage.setItem('compartido', hoy);
+  $('#cpr') && ($('#cpr').onchange = ev => { st.priv = ev.target.checked; pintar(); });
+  $('#cpd') && ($('#cpd').onclick = async ev => { const b = ev.target.closest('[data-du]'); if (!b) return; const x = dudas[+b.dataset.du]; await crearFragmento(x.e, x.ini, x.fin, [x.t.id]); if ($('#cl')) resumen(); });
   $('#cp').onclick = ev => { const b = ev.target.closest('[data-d]'); if (b) { st.desde = b.dataset.d; st.hasta = hoy; pintar(); } };
   $('#cd1').onchange = ev => { if (ev.target.value) st.desde = ev.target.value; if (st.desde > st.hasta) st.hasta = st.desde; pintar(); };
   $('#cd2').onchange = ev => { if (ev.target.value) st.hasta = ev.target.value; if (st.desde > st.hasta) st.desde = st.hasta; pintar(); };
@@ -1689,7 +1900,7 @@ function vCompartir() {
 
 /* ---- Sucesos: algo que pasa de vez en cuando ----
    Cuenta cuántas veces y en qué contexto. A propósito no hay rachas ni "días sin": una vez más no borra nada. */
-const sucesos = () => deTipo('suceso').sort(porNombre);
+const sucesos = () => deTipo('suceso').filter(x => !oculto('suceso', x.id)).sort(porNombre);
 const vecesDe = id => deTipo('vez').filter(v => v.datos.suceso === id).sort((a, b) => b.datos.cuando.localeCompare(a.datos.cuando));
 const horaLocal = (d = new Date()) => iso(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 const FRANJAS = [['Madrugada', 0, 7], ['Mañana', 7, 13], ['Tarde', 13, 20], ['Noche', 20, 24]];
@@ -1697,17 +1908,17 @@ const vecesTxt = n => n + (n === 1 ? ' vez' : ' veces');
 function vSucesos() {
   const hoy = diaDiario();
   poner('Sucesos', `<button class="nuevo" id="ns">＋ Nuevo suceso</button><p class="mute peq">Para contar cosas que pasan de vez en cuando y ver en qué momentos.</p>
-    ${sucesos().map(s => { const vs = vecesDe(s.id), n = vs.filter(v => diasEntre(v.fecha, hoy) < 30).length; return `<a class="card ent" href="#/suceso/${esc(s.id)}"><div class="t"><b>${esc(s.datos.nombre)}</b><span class="mute">›</span></div><p>${vs.length ? `${vecesTxt(n)} en los últimos 30 días` : 'Sin apuntar todavía'}</p></a>`; }).join('')}`, { atras: true, tab: 'mas' });
+    ${sucesos().map(s => { const vs = vecesDe(s.id), n = vs.filter(v => diasEntre(v.fecha, hoy) < 30).length; return `<a class="card ent" href="#/suceso/${esc(s.id)}"><div class="t"><b>${esc(s.datos.nombre)}</b><span class="mute">›</span></div><p>${vs.length ? `${vecesTxt(n)} en los últimos 30 días` : 'Sin apuntar todavía'}</p></a>`; }).join('')}`, { atras: true });
   $('#ns').onclick = async () => { const v = await pedirNombre('Nuevo suceso', 'Qué quieres contar'); if (v) location.hash = '#/suceso/' + guardarYa(nuevaFila('suceso', hoy, { nombre: v })).id; };
 }
 function vSuceso(id) {
   const s = S.entradas.get(id);
-  if (!s || s.borrado) { poner('Suceso', '<p class="vacio">No encuentro este suceso.</p>', { atras: true, tab: 'mas' }); return; }
+  if (!s || s.borrado) { poner('Suceso', '<p class="vacio">No encuentro este suceso.</p>', { atras: true }); return; }
   let abierta = null; const claveB = 'borrador:suceso:' + id;
   poner(s.datos.nombre, `<form class="card" id="nv"><label for="vc" style="margin-top:0">Cuándo</label><input type="datetime-local" id="vc" max="${horaLocal()}" value="${horaLocal()}">
       <label for="vt">Qué pasaba antes (opcional)</label><textarea id="vt" rows="3"></textarea><button class="prim" style="width:100%;margin-top:10px">Apuntar</button></form>
     <div id="sr"></div><div id="sl"></div>
-    <details class="card"><summary>Editar suceso</summary><label for="sn">Nombre</label><input id="sn" value="${esc(s.datos.nombre)}"><div class="fila" style="margin-top:10px"><button id="sg">Guardar nombre</button><button id="sb" class="peligro">Borrar suceso</button></div></details>`, { atras: true, tab: 'mas' });
+    <details class="card"><summary>Editar suceso</summary><label for="sn">Nombre</label><input id="sn" value="${esc(s.datos.nombre)}"><div class="fila" style="margin-top:10px"><button id="sg">Guardar nombre</button><button id="sb" class="peligro">Borrar suceso</button></div></details>`, { atras: true });
   $('#vt').value = localStorage.getItem(claveB) || '';
   $('#vt').addEventListener('input', () => localStorage.setItem(claveB, $('#vt').value));
   const pintar = () => {
@@ -1768,7 +1979,7 @@ function vItems(cid) {
   poner('Editar cuestionario', `<div class="card" id="cu"><label for="cun" style="margin-top:0">Nombre</label><input id="cun" value="${esc(cu.nombre)}"><label for="cud">Descripción breve (opcional)</label><input id="cud" value="${esc(cu.desc)}">
       <label class="op"><span>Mostrar en Escribir</span><input type="checkbox" id="cua"${cu.activo ? ' checked' : ''}></label>
       ${cid === 'test' ? '' : '<button id="cub" class="peligro">Borrar cuestionario</button>'}</div>
-    <h2>Preguntas</h2><div id="its"></div><button id="add" style="width:100%;border-style:dashed">＋ Añadir pregunta</button>`, { atras: true, tab: 'mas' });
+    <h2>Preguntas</h2><div id="its"></div><button id="add" style="width:100%;border-style:dashed">＋ Añadir pregunta</button>`, { atras: true });
   $('#cu').addEventListener('change', () => guardarCuest(cid, { nombre: $('#cun').value, desc: $('#cud').value, activo: $('#cua').checked }));
   $('#cub') && seguro($('#cub'), async () => { await guardarCuest(cid, {}, true); aviso('Borrado. Lo que respondiste se conserva'); location.replace('#/cuestionarios'); });
   const timers = {};
@@ -1780,8 +1991,8 @@ function vItems(cid) {
       return `<div class="card item${it.active === false ? ' off' : ''}" data-id="${esc(it.id)}"><div class="ihead"><span class="num">${i + 1}</span><b style="flex:1">${esc(it.name || 'Sin nombre')}<br><small class="mute">${esc(TT[it.type] || '')}${it.active === false ? ' · desactivado' : ''}</small></b></div>
       ${ab ? `<label>Nombre</label><input data-f="name" value="${esc(it.name)}">
         <label>Tipo</label><select data-f="type">${Object.entries(TT).map(([k, v]) => `<option value="${k}"${it.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
-        ${it.type === 'scale' ? `<div class="fila"><div><label>Polo del 0</label><input data-f="left" value="${esc(it.left)}"></div><div><label>Polo del 10</label><input data-f="right" value="${esc(it.right)}"></div></div>
-          <label>Qué significa cada número</label>${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<div class="anc"><b>${n}</b><textarea rows="1" data-a="${n}">${esc(a[n])}</textarea></div>`).join('')}` : ''}
+        ${it.type === 'scale' ? `<div class="fila"><div><label>Polo del 0</label><input data-f="left" value="${esc(it.left)}" placeholder="${esc(polosDe(it)[0])}"></div><div><label>Polo del 10</label><input data-f="right" value="${esc(it.right)}" placeholder="${esc(polosDe(it)[1])}"></div></div>
+          <label>Qué significa cada número. En gris, lo que sale si no escribes nada</label>${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<div class="anc"><b>${n}</b><textarea rows="2" data-a="${n}" placeholder="${esc(notaDe({ ...it, anchors: {} }, n))}">${esc(a[n])}</textarea></div>`).join('')}` : ''}
         ${it.type === 'choice' ? `<label>Opciones, una por línea</label><textarea data-f="options" rows="4">${esc(it.options && !String(it.options).includes('\n') ? opcionesDe(it).join('\n') : it.options)}</textarea>` : ''}
         ${it.type === 'number' ? `<label>Unidad (opcional)</label><input data-f="unit" value="${esc(it.unit)}">` : ''}
         <label>Aclaración (se ve al responder)</label><input data-f="hint" value="${esc(it.hint)}">
@@ -1812,6 +2023,19 @@ function vItems(cid) {
   pintar();
 }
 
+/* ---- Privado ---- */
+function vPrivado() {
+  if (V.discreto) { poner('Privado', '<div class="card"><b>El modo discreto está puesto</b><p class="mute">Lo privado no se ve en ninguna pantalla.</p><button class="prim" id="pd" style="width:100%">Volver a verlo todo</button></div>', { atras: true }); $('#pd').onclick = () => { guardarV({ discreto: false }); regMemo = fragMemo = null; vPrivado(); }; return; }
+  const G = [['tema', 'Temas', 'Los trozos marcados se quitan de tus entradas al compartir', temas().map(t => [t.id, t.datos.nombre])], ['lista', 'Listas', '', listas().map(t => [t.id, t.datos.nombre])], ['suceso', 'Sucesos', '', sucesos().map(t => [t.id, t.datos.nombre])], ['etiqueta', 'Etiquetas', 'La entrada entera deja de salir', etiquetasUsadas().map(t => [t, t])], ['medida', 'Datos del día', '', MEDIDAS.filter(m => medidaActiva(m) || [...registros().values()].some(r => hay(r[m.k]))).map(m => [m.k, m.n.replace(/ \(.*/, '')])], ['cuest', 'Cuestionarios', '', cuests().map(c => [c.id, c.nombre])]].filter(g => g[3].length);
+  poner('Privado', `<p class="mute" style="margin-top:0">Toca lo que no quieras que vea nadie más. No saldrá en Compartir. Tus entradas no cambian y el proyecto Diario de Claude sigue leyéndolo todo.</p>
+    ${G.map(([k, t, d, l]) => `<div class="card"><h3>${t}</h3>${d ? `<p class="mute peq" style="margin:0 0 4px">${d}</p>` : ''}<div class="chips">${l.map(([id, n]) => `<button class="chip" data-k="${esc(k + ':' + id)}" aria-pressed="${esPriv(k, id)}">${esc(n)}</button>`).join('')}</div></div>`).join('')}
+    <div class="card"><label class="op" style="margin-top:0"><span>Señalar con […] dónde falta algo al compartir</span><input type="checkbox" id="pm"${ajustes().sinMarca ? '' : ' checked'}></label></div>
+    <div class="card"><b>Modo discreto</b><p class="mute peq">Para dejarle el móvil a alguien: lo privado desaparece también de la app hasta que lo quites. No es una contraseña.</p><button id="pd" style="width:100%">Poner el modo discreto</button></div>`, { atras: true });
+  vista().onclick = async ev => { const b = ev.target.closest('#vista [data-k]'); if (!b || !$('#pm')) return; const k = b.dataset.k, l = ajustes().privado || [], si = !l.includes(k); b.setAttribute('aria-pressed', si); await guardarAjustes({ privado: si ? [...l, k] : l.filter(x => x !== k) }); };
+  $('#pm').onchange = ev => guardarAjustes({ sinMarca: !ev.target.checked });
+  $('#pd').onclick = () => { if (!(ajustes().privado || []).length) { aviso('Marca antes algo como privado'); return; } guardarV({ discreto: true }); regMemo = fragMemo = null; vPrivado(); };
+}
+
 /* ---- Ajustes ---- */
 async function vAjustes() {
   const n = vivas().length, nn = [...S.notas.values()].filter(x => !x.borrado).length;
@@ -1820,21 +2044,20 @@ async function vAjustes() {
       <div class="fila"><button id="sync">Sincronizar ahora</button></div>
       <p class="mute peq">${n} entradas · ${nn} notas en este dispositivo · versión ${VERSION}</p></div>
     <div class="card"><b>Aspecto</b>
-      ${[['previa', 'Vista previa de las entradas', [['0', 'Solo título'], ['2', '2 líneas de texto'], ['5', '5 líneas de texto']]], ['tema', 'Tema', [['auto', 'Como el móvil'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]], ['letra', 'Tamaño de letra', [['14', '14 · Pequeña'], ['15', '15'], ['16', '16 · Normal'], ['17', '17'], ['18', '18 · Grande'], ['20', '20'], ['22', '22 · Muy grande']]], ['tipo', 'Tipografía', Object.entries(TIPOGRAFIAS).map(([k, t]) => [k, t[0]])], ['aire', 'Interlineado', [['1.25', 'Compacto'], ['1.4375', 'Normal'], ['1.65', 'Amplio'], ['1.9', 'Muy amplio']]]].map(([k, n, os]) => `<label class="op"><span>${n}</span><select data-vista="${k}">${os.map(([v, t]) => `<option value="${v}"${V[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
+      ${[['orden', 'Orden de las entradas', Object.entries(ORDENES)], ['tema', 'Tema', [['auto', 'Como el móvil'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]], ['letra', 'Tamaño de letra', [['14', '14 · Pequeña'], ['15', '15'], ['16', '16 · Normal'], ['17', '17'], ['18', '18 · Grande'], ['20', '20'], ['22', '22 · Muy grande']]], ['tipo', 'Tipografía', Object.entries(TIPOGRAFIAS).map(([k, t]) => [k, t[0]])], ['aire', 'Interlineado', [['1.25', 'Compacto'], ['1.4375', 'Normal'], ['1.65', 'Amplio'], ['1.9', 'Muy amplio']]]].map(([k, n, os]) => `<label class="op"><span>${n}</span><select data-vista="${k}">${os.map(([v, t]) => `<option value="${v}"${V[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
       <p class="texto muestra" aria-label="Muestra de la letra">Así se verá el texto de tus entradas al escribir y al leer. 0123456789</p>
       <label class="op"><span>El día termina a las</span><select data-vista="corte">${[0,1,2,3,4,5,6,7,8,9,10].map(h => `<option value="${h}"${+V.corte === h ? ' selected' : ''}>${h}:00</option>`).join('')}</select></label>
+      <label class="op"><span>Preguntar cómo estoy al empezar una entrada</span><input type="checkbox" data-vista="preguntas"${V.preguntas ? ' checked' : ''}></label>
       <label class="op"><span>Añadir la ubicación automáticamente</span><input type="checkbox" data-vista="ubic"${V.ubic ? ' checked' : ''}></label></div>
-    <div class="card"><a href="#/medidas"><b>Qué registro cada día</b></a><p class="mute peq" style="margin:4px 0 0">Ánimo, dopamina, horas… y lo que significa cada número</p></div>
-    <div class="card"><a href="#/cuestionarios"><b>Cuestionarios</b></a><p class="mute peq" style="margin:4px 0 0">Crear cuestionarios y editar sus preguntas</p></div>
     <div class="card"><b>Copia de seguridad</b><p class="mute peq">Descarga todo lo que hay en este dispositivo en un archivo.</p><button id="exportar">Descargar copia (JSON)</button></div>
     <details class="card"><summary><b>Conexión con Google</b></summary>
       <p class="mute peq">Normalmente se configura sola al abrir el enlace de emparejamiento.</p>
       <label for="cu">URL del servidor (Apps Script)</label><input id="cu" value="${esc(cfg.u || '')}">
       <label for="ck">Clave</label><input id="ck" type="password" value="${esc(cfg.k || '')}">
-      <div class="fila" style="margin-top:10px"><button id="gcfg">Guardar conexión</button><button id="todo">Volver a descargar todo</button></div></details>`, { atras: true, tab: 'mas' });
+      <div class="fila" style="margin-top:10px"><button id="gcfg">Guardar conexión</button><button id="todo">Volver a descargar todo</button></div></details>`, { atras: true });
   const est = async () => { const c = (await idbAll('cola')).length; $('#est') && ($('#est').textContent = !cfg.u ? 'Sin emparejar con Google.' : (navigator.onLine ? 'Con conexión. ' : 'Sin conexión. ') + (c ? c + ' cambios pendientes de subir.' : 'Todo subido.') + (S.error ? ' Último error: ' + S.error : '') + ''); };
   est();
-  $$('[data-vista]').forEach(i => i.onchange = () => { V[i.dataset.vista] = i.type === 'checkbox' ? i.checked : i.value; localStorage.setItem('diario_vista', JSON.stringify(V)); aplicarVista(); });
+  $$('[data-vista]').forEach(i => i.onchange = () => { guardarV({ [i.dataset.vista]: i.type === 'checkbox' ? i.checked : i.value }); aplicarVista(); });
   $('#sync').onclick = async () => { await sincronizar(); est(); aviso(S.error ? 'Error: ' + S.error : 'Sincronizado'); };
   $('#gcfg').onclick = () => { cfg.u = $('#cu').value.trim(); cfg.k = $('#ck').value.trim(); guardarCfg(); aviso('Guardado'); sincronizar(); };
   $('#todo').onclick = async () => { await meta('ultimaSync', ''); await sincronizar(); aviso('Descargado'); };
@@ -1869,13 +2092,17 @@ async function iniciar() {
   for (const t of ['entradas', 'notas', 'items']) for (const o of await idbAll(t)) S[t].set(o.id, o);
   for (const [id, it] of S.items) if (it.borrado) S.items.delete(id);
   const cola = await idbAll('cola'); S.cola = cola.length; for (const c of cola) revs.set(c.clave, c.rev);
-  $('#atras').onclick = () => history.length > 1 ? history.back() : (location.hash = '#/');
+  await recuperar();
+  history.scrollRestoration = 'manual';
+  $('#atras').onclick = () => paso > 1 || history.length > 1 ? history.back() : (location.hash = '#/');
+  $('#menu').onclick = abrirCajon;
+  $$('#tabs a').forEach(a => a.addEventListener('click', () => { if (a.classList.contains('on')) scrollTo({ top: 0, behavior: 'smooth' }); }));
   addEventListener('hashchange', navegar);
-  navegar(); pintarEstado();
+  navegar(); pintarEstado(); setInterval(() => { if (document.body.classList.contains('portada')) { const x = $('.cielo'); if (x && !x.classList.contains(escena())) refrescar(); } }, 6e4);
   sincronizar();
   addEventListener('online', sincronizar);
-  addEventListener('offline', pintarEstado);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); else if (alSalir) alSalir(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); else if (alSalir) alSalir(false); });
+  addEventListener('pagehide', () => alSalir && alSalir(false));
   setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 120000);
   if ('serviceWorker' in navigator) {
     const habia = !!navigator.serviceWorker.controller;
