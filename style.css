@@ -695,3 +695,24 @@ label.op small{display:block;color:var(--mute);font-size:12.500px;line-height:1.
 .cielo,.chf,.lcab{isolation:isolate}
 #fm{flex:1 1 100%}
 #ficha .fila>.ft+input{margin-top:6px}
+
+/* 2.2: creencias y predicciones */
+.ex{margin:6px 0 0;opacity:.85}
+.card.frag .resp{margin-top:10px}
+#cf h2 small{font:400 15px/1 var(--sans);margin-left:4px}
+.guias a.mom{display:block}.guias a.mom small{display:block;margin-top:3px}
+
+/* Pantalla de carga: el cielo de ahora mismo */
+#carga{position:fixed;inset:0;z-index:50;background:#eef1fc;overflow:hidden}
+.cgc{position:absolute;inset:0;opacity:0;isolation:isolate}
+#carga.ya .cgc{opacity:1;transition:opacity .35s ease}
+.cgc .ci .nu{height:46%}
+#carga.ya .so,#carga.ya .ha,#carga.ya .lu{animation:asoma .85s var(--suave) both}
+@keyframes asoma{from{translate:0 90px}}
+#carga.ya .si{animation:monte .8s var(--suave) both}
+@keyframes monte{from{translate:0 46px}}
+.cgt{position:absolute;left:0;right:0;top:19%;text-align:center;color:#fff;text-shadow:0 2px 18px rgb(20 24 70/.45);opacity:0}
+.cgt b{font:750 54px/1 var(--serif);letter-spacing:-.03em}
+#carga.ya .cgt{opacity:1;transition:opacity .5s .15s ease}
+#carga.fin{opacity:0;transform:scale(1.04);transition:opacity .4s ease,transform .4s ease;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#carga *{animation:none!important}}

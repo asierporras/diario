@@ -30,6 +30,7 @@ function colores(alt, tarde, nub) {
   return p.map((c, k) => mez(mez(c, q[k], t), mez(oscuro[k], gris[k], dia), g));
 }
 let lugar = { lat: 40.4, lon: -3.7 }, tiempo = null;
+try { lugar = JSON.parse(localStorage.getItem('diario_lugar')) || lugar; } catch {}
 try { tiempo = JSON.parse(localStorage.getItem('diario_tiempo') || 'null'); } catch {}
 const vale = () => tiempo && Date.now() - tiempo.t < 3 * 36e5;
 async function mirar() {
@@ -70,5 +71,5 @@ function pinta(el, ahora = new Date()) {
   ci.classList.toggle('gris', nub > .85 || llueve || nieva); const ll = q('.ll'); ll.className = 'll' + (llueve ? ' agua' : nieva ? ' nieve' : niebla ? ' niebla' : '');
   return css(c[0]);
 }
-window.Cielo = { html, pinta, mirar, lugar: (lat, lon) => { if (isFinite(lat) && isFinite(lon)) lugar = { lat: +lat, lon: +lon }; }, _: { sol, luna, sitio, fase, dias, pon: x => { tiempo = x; } } };
+window.Cielo = { html, pinta, mirar, lugar: (lat, lon) => { if (isFinite(lat) && isFinite(lon)) { lugar = { lat: +lat, lon: +lon }; try { localStorage.setItem('diario_lugar', JSON.stringify({ lat: +lugar.lat.toFixed(1), lon: +lugar.lon.toFixed(1) })); } catch {} } }, _: { sol, luna, sitio, fase, dias, pon: x => { tiempo = x; } } };
 })();

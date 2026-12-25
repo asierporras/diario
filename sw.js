@@ -1,5 +1,5 @@
 // Diario · service worker: la app abre al instante y funciona sin conexión.
-const CACHE = 'diario-v2.1.0';
+const CACHE = 'diario-v2.2.0';
 const ARCHIVOS = ['./', 'index.html', 'style.css', 'app.js', 'cielo.js', 'conceptos.js', 'manifest.webmanifest', 'fonts/bricolage.woff2', 'icons/icon-192.png', 'icons/icon-512.png',
   ...'ajustes aprendi azar c0 c1 c10 c2 c3 c4 c5 c6 c7 c8 c9 calendario capa carta comparar compartir compromiso decision despedida escribir estrellas evito experimento foto gracias graficas hondo leida listas lugar medidas mejor memoria mes momentos normal notas nubes objetivos oracion pendiente personas plantillas privado propia retrato sierra-alba sierra-dia sierra-noche sierra-tarde sucesos sueno temas test vocabulario'.split(' ').map(n => 'i/' + n + '.webp')];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())); });

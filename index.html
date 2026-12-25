@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="carga" role="status" aria-label="Abriendo el diario"><div class="cgc"></div><div class="cgt"><b>Diario</b></div></div>
+<script>/* Al recargar dentro de la misma sesión no se repite */try{if(sessionStorage.abierto)document.getElementById("carga").remove()}catch(e){}</script>
 <header id="top">
   <button id="atras" class="icono" aria-label="Atrás" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
   <button id="menu" class="icono" aria-label="Menú"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16"/></svg></button>
@@ -30,6 +32,7 @@
 <div id="aviso" role="status" aria-live="polite"></div>
 <script src="conceptos.js"></script>
 <script src="cielo.js"></script>
+<script>(d=>{if(!d)return;d.querySelector(".cgc").innerHTML=Cielo.html();Cielo.pinta(d.querySelector(".cgc"));d.classList.add("ya");window.__carga=performance.now()})(document.getElementById("carga"))</script>
 <script src="app.js"></script>
 </body>
 </html>

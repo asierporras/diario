@@ -1,4 +1,4 @@
-# Estado técnico (para retomar el trabajo en otra conversación) · v2.1.0
+# Estado técnico (para retomar el trabajo en otra conversación) · v2.2.0
 
 **Regla absoluta:** el texto del usuario nunca se edita, corrige ni completa. `\r\n` incluido. Si no lo toca, no se reenvía (`_textoNuevo`). Ningún texto personal ni generado por IA en este repositorio ni en la app (es público).
 
@@ -29,7 +29,14 @@ Objetivos, decisiones y pendientes (lo no técnico) están en el documento priva
 - Carta cerrada (`cerrada(e)`): hasta `abre` su texto no puede salir en ninguna pantalla. Usar siempre `textoDe(e)` / `publico(e)`, nunca `e.texto`, al mostrar, buscar o compartir.
 - Se eligen dentro de la entrada, en el botón Plantillas (`elegirPlantilla`), que también tiene las preguntas (`GUIAS`) y «Encontrar la palabra».
 - `palabra`: vocabulario suyo. `datos.c` (id de `conceptos.js`) o `t`/`d`/`no`; `texto` = su ejemplo; `fase`, `prox`, `repasos` [{f, r, x}], `aprendida`. Intervalos `PASOS_R`.
-- Un solo cuestionario: el test de interacciones (`#/test`). Los sucesos solo salen en el menú si existe alguno.
+- Fragmentos de experimento o compromiso: `datos.conf` (0-10, cuánto lo creía), `senal` (en qué se notaría), `para` (fecha). Se piden al marcar (`pedirExtras`).
+- Creencia: un `tema` con `datos.creencia`; `medidas` [{f, v}], `otra`, `prueba`. Cada fragmento suyo lleva `datos.lado[<tema>]` = `si` (la apoya) o `no` (la contradice). Lo que marcó otros días solo se enseña después de contestar hoy.
+- `#traer=<base64 JSON>` (`traer`): enlace de una vez con fotos, una nota que pasa a carta, términos con su repaso y orden de los siguientes (`ajustes().cola`). Se puede repetir sin duplicar.
+- Un solo cuestionario: el test de interacciones (`#/test`). Los sucesos se llaman «Contar algo que se repite».
+
+## Logo y pantalla de carga (2.2)
+- Logo: el sol saliendo de un libro abierto (`icons/`). Nada de emojis.
+- `#carga` en `index.html`: el cielo de esa hora (`Cielo`), 0,9 s como mínimo, una vez por sesión. La pantalla anterior, con el logo quieto, la pone Android con `background_color` y no se puede cambiar más.
 
 ## Varios aparatos (2.1)
 - Se empareja con `#emparejar=` (Ajustes, «Escribir desde otro aparato»). En iPad la app instalada no comparte datos con Safari: `vConectar` pide pegar el enlace.
