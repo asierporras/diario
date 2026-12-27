@@ -1,10 +1,24 @@
-# Estado técnico (para retomar el trabajo en otra conversación) · v2.2.0
+# Estado técnico (para retomar el trabajo en otra conversación) · v2.3.0
 
 **Regla absoluta:** el texto del usuario nunca se edita, corrige ni completa. `\r\n` incluido. Si no lo toca, no se reenvía (`_textoNuevo`). Ningún texto personal ni generado por IA en este repositorio ni en la app (es público).
 
 Objetivos, decisiones y pendientes (lo no técnico) están en el documento privado de Asier «App del diario: objetivos y decisiones» (Claude Docs). Leerlo también antes de empezar.
 
+## Cómo se hace un cambio
+1. Leer este archivo y el documento privado: ahí están los pendientes, en orden, y las decisiones ya tomadas. No deshacer una decisión sin preguntar.
+2. Juntar varios cambios en una versión. Si algo puede hacerse de dos formas que Asier notaría, o hay riesgo para sus datos, preguntar antes; el resto se decide y se cuenta.
+3. Un dato nuevo va dentro de `datos`, con un nombre nuevo. Nunca cambiar el significado de un campo que ya existe: hay años de entradas que lo usan.
+4. Añadir a `pruebas/` una comprobación por cada cosa nueva y por cada fallo arreglado. Mirar capturas en 360×760, claro y oscuro (`/tmp/diario-capturas`).
+5. Subir `VERSION` (app.js), `diario-vX` (sw.js) y el título de este archivo. Arreglo: 2.3.1. Función nueva: 2.4.0.
+6. `./publicar.sh "qué cambia"`: comprueba versiones y archivos, pasa todas las pruebas, y publica (el mensaje del commit empieza por el número de versión). Si algo sale mal ya publicado: `./publicar.sh --volver 2.3.0`.
+7. Comprobar con WebFetch que la página publicada tiene la versión nueva.
+8. Actualizar este archivo (qué hay, no la historia), el documento privado (decisiones y pendientes) y, si cambian los datos, las instrucciones del proyecto Diario (`Organic Commerce\Proyectos\Diario\instrucciones.md`), que se le dan enteras.
+9. Decirle qué probar en el móvil. No se puede probar desde aquí en su Redmi ni en Safari: decirlo.
+
+Una sola conversación a la vez cambia el código. Si `publicar.sh` avisa de que otra ha publicado, traer sus cambios y repetir las pruebas.
+
 ## Archivos
+- `pruebas/`: `todo.sh` las pasa todas (unos 3 minutos). `datos.py` es un diario inventado con la forma del real; `prueba.py`, el navegador y el servidor de Google simulado, siempre en el 25/12/2026. Necesita `pip install playwright` y Chrome.
 - `i/` iconos propios con volumen (silueta de Phosphor, MIT), sierras, nubes, estrellas y los once soles del ánimo (`c0`–`c10`). **Sin emojis: a Asier le parecen cutres.** En `sw.js` van en la lista de `ARCHIVOS`.
 - `cielo.js`: cielo de la portada con la posición real del sol y la luna (`Cielo.pinta(el, fecha)`), en el lugar de la última entrada, y nubes o lluvia de Open-Meteo (lugar redondeado a 0,1 grados; se apaga en Ajustes; hay que mantener el enlace a Open-Meteo.com).
 - `conceptos.js`: vocabulario (`CONCEPTOS`), palabras para lo que se siente (`SENTIR`) y de lo vago a lo preciso (`VAGAS`). Definiciones generales, no texto del diario.
@@ -37,6 +51,12 @@ Objetivos, decisiones y pendientes (lo no técnico) están en el documento priva
 ## Logo y pantalla de carga (2.2)
 - Logo: el sol saliendo de un libro abierto (`icons/`). Nada de emojis.
 - `#carga` en `index.html`: el cielo de esa hora (`Cielo`), 0,9 s como mínimo, una vez por sesión. La pantalla anterior, con el logo quieto, la pone Android con `background_color` y no se puede cambiar más.
+
+## Copia de seguridad (2.3)
+- `descargarCopia`: un JSON con las tres tablas y las fotos (`fotos: {id: dataURL}`). Nunca lleva la clave. Si falta una foto, avisa y no cuenta como hecha. `ajustes().copia` = día de la última; la portada la propone cada 30 días (`tocaCopia`, `V.copiaLuego`).
+- `verCopia`: restaurar solo añade. Lo que existe no se cambia; lo borrado y los textos distintos, solo si él lo marca (los distintos van como fila aparte, `copiaAparte`).
+- Una fila restaurada lleva `_rest` hasta que se sube. `cruzarRestaurado` hace que nunca pise lo que ya hay en Google.
+- Las fotos que Drive ya no tiene se vuelven a subir con otro nombre. La cola se sube en tandas de 60.
 
 ## Varios aparatos (2.1)
 - Se empareja con `#emparejar=` (Ajustes, «Escribir desde otro aparato»). En iPad la app instalada no comparte datos con Safari: `vConectar` pide pegar el enlace.
@@ -76,4 +96,4 @@ Las del test original no llevan prefijo; las demás, id `q:<cuestionario>:<id>`.
 - Aspecto y hora de fin del día: `V` (localStorage, por aparato). Color de las escalas 0-10: `CIELO`.
 - Móvil de Asier: Android, Redmi 14C (gama de entrada, pantalla de 360 de ancho). Probar con toques (no solo con Intro) y con el procesador frenado ×6.
 - Crear algo cambia de pantalla al momento y guarda por detrás (`guardarYa`); ningún botón puede quedarse sin respuesta visible.
-- Probar siempre en 360×760, claro y oscuro, con servidor simulado, y comprobar que el texto queda idéntico, antes de publicar.
+- Probar siempre en 360×760, claro y oscuro, con `pruebas/todo.sh`, y comprobar que el texto queda idéntico, antes de publicar.

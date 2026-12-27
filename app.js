@@ -3,10 +3,11 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '2.2.0';
+const VERSION = '2.3.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n1 = t => String(t || '').replace(/\r\n?/g, '\n'); // para comparar textos, nunca para guardarlos
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const LETRAS = ['D','L','M','X','J','V','S']; // getDay(): 0 = domingo
 const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -262,7 +263,7 @@ async function api(a, cuerpo = {}) {
   const r = await fetch(cfg.u, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({...cuerpo, a, k: cfg.k}), redirect:'follow' });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const j = await r.json();
-  if (!j.ok) throw new Error(j.error || 'error');
+  if (!j.ok) throw Object.assign(new Error(j.error || 'error'), { servidor: true });
   return j;
 }
 
@@ -348,6 +349,25 @@ async function cruzar() {
     o.sync = f.sync; await idbPut('entradas', o);
   }
 }
+/** Lo que se restauró de una copia nunca pisa lo que ya hay en Google: manda Google y, si el texto era otro, el de la copia queda aparte */
+async function cruzarRestaurado() {
+  const T = [['Entradas', 'entradas'], ['Notas', 'notas'], ['Items', 'items']];
+  if (!T.some(([, t]) => [...S[t].values()].some(o => o._rest))) return;
+  const r = await api('pull', { desde: '' });
+  for (const [T1, t] of T) for (const f of r[T1] || []) {
+    const o = S[t].get(f.id); if (!o?._rest) continue;
+    if (t !== 'items' && o.texto && n1(o.texto) !== n1(f.texto)) await copiaAparte(t, o);
+    const n = t === 'items' ? f : desdeServidor(f); if (t === 'items' && n.borrado) S.items.delete(n.id); else S[t].set(n.id, n);
+    await idbPut(t, n); await idbDel('cola', t + ':' + n.id); revs.delete(t + ':' + n.id);
+  }
+}
+/** Guarda este texto como una fila nueva, sin tocar la que ya existe. Repetirlo no duplica */
+async function copiaAparte(t, f) {
+  if ([...S[t].values()].some(x => !x.borrado && x.id !== f.id && n1(x.texto) === n1(f.texto) && x.fecha === f.fecha)) return;
+  const o = { ...structuredClone(f), id: rid(), borrado: false }; if (t === 'entradas') o.datos = { ...(f.datos || {}), copiaDe: f.id };
+  for (const k of ['sync', '_textoNuevo', '_base', '_rest', 'partes']) delete o[k];
+  S[t].set(o.id, o); await idbPut(t, o); await aCola(t, o.id);
+}
 let otraVez = false;
 async function sincronizar() {
   if (!cfg.u) { pintarEstado(); return; }
@@ -355,16 +375,17 @@ async function sincronizar() {
   if (!navigator.onLine) { pintarEstado(); return; }
   S.sincronizando = true; pintarEstado();
   try {
+    await cruzarRestaurado();
     await cruzar();
     await subirFotosPendientes();
     await completarLugares();
-    const cola = await idbAll('cola');
-    if (cola.length) {
-      const cuerpo = { entradas: [], notas: [], items: [] };
+    const toda = await idbAll('cola');
+    for (let i = 0; i < toda.length; i += 60) { // por tandas: al restaurar una copia puede haber cientos
+      const cola = toda.slice(i, i + 60), cuerpo = { entradas: [], notas: [], items: [] };
       for (const c of cola) {
         const o = await idbGet(c.tabla, c.id);
         if (!o) continue;
-        if (c.tabla === 'items') { const {_sync, ...it} = o; cuerpo.items.push(it); }
+        if (c.tabla === 'items') { const {_sync, _rest, ...it} = o; cuerpo.items.push(it); }
         else cuerpo[c.tabla].push(haciaServidor(o, o._textoNuevo || !o.sync));
       }
       const r = await api('guardar', cuerpo);
@@ -374,7 +395,7 @@ async function sincronizar() {
         if (!c || revs.get(clave) !== c.rev) continue; // se ha vuelto a cambiar mientras subía: sigue pendiente
         revs.delete(clave);
         const ps = [idbDel('cola', clave)];
-        if (o) { o.sync = g.sync; delete o._textoNuevo; delete o._base; S[tabla].set(o.id, o); ps.push(idbPut(tabla, o)); }
+        if (o) { o.sync = g.sync; delete o._textoNuevo; delete o._base; delete o._rest; S[tabla].set(o.id, o); ps.push(idbPut(tabla, o)); }
         await Promise.all(ps);
       }
     }
@@ -723,10 +744,11 @@ function vInicio(q = new URLSearchParams()) {
       <div class="rapidos">${deHoy ? '<button id="otra">Otra entrada</button>' : ''}${oculto('cuest', 'test') ? '' : `<button data-c="test">${im('test')}Test de interacciones</button>`}</div>
       <a class="como" href="#/dia/${hoy}">${hay(an) ? `${im('c' + Math.round(+an))}<span><b>Ánimo ${esc(an)}</b>${esc(definicion('animo', an))}</span>` : `${im('c6')}<span><b>¿Cómo estás?</b>Responder ahora, sin escribir</span>`}</a></div>
     ${llegadas().map(e => `<a class="llega" href="#/entrada/${esc(e.id)}">${im('carta')}<span><b>Ha llegado una carta</b>La escribiste el ${corta(e.fecha)}</span></a>`).join('')}
-    ${toca ? `<button class="llega" id="mesrev">${im('mes')}<span><b>Revisión de ${MESES[+mesAnt.slice(5) - 1]}</b>El mes acaba de cerrarse. Escribiste ${diasTxt(diasEscritos(mesAnt).size)}</span></button>` : ''}
+    ${toca ? `<button class="llega" id="mesrev">${im('mes')}<span><b>Revisión de ${MESES[+mesAnt.slice(5) - 1]}</b>El mes acaba de cerrarse. Escribiste ${diasTxt(diasEscritos(mesAnt).size)}</span></button>` : tocaCopia() ? `<button class="llega" id="copiames">${im('privado')}<span><b>Copia de seguridad</b>${ajustes().copia ? 'Hace más de un mes de la última' : 'Guarda tu diario fuera del móvil'}</span></button>` : ''}
     ${hace.length || todas.length > 9 ? `<div class="hace">${hace.map(([t, e]) => `<a href="#/entrada/${esc(e.id)}"><small>${t}</small><b>${esc(tituloFecha(e.fecha))}</b></a>`).join('')}${nr ? `<a href="#/vocabulario"><small>Vocabulario</small><b>${nr === 1 ? '1 palabra por repasar' : nr + ' palabras por repasar'}</b></a>` : ''}<button id="azar">${im('azar')}<span>Releer un día al azar</span></button></div>` : ''}</div>
     <div class="busca"><input type="search" id="buscar" placeholder="Buscar" value="${esc(F.q)}" aria-label="Buscar en el diario" enterkeyhint="search"><button id="filtros">Filtrar</button></div>
     <div class="chips" id="activos"></div><p class="mute peq" id="cuenta" hidden></p><div id="lista"></div><div id="fin"></div>`, { tab: 'inicio' });
+  if ($('#copiames')) $('#copiames').onclick = pedirCopia;
   { const l = todas.find(e => e.lat); if (l) Cielo.lugar(l.lat, l.lon); } Cielo.pinta($('.cielo')); if (V.tiempo) Cielo.mirar().then(si => { if (si && $('.cielo')) { Cielo.pinta($('.cielo')); if (document.body.classList.contains('portada') && scrollY < 150) barraColor(Cielo.pinta()); } });
   let res = [], n = 0, mes = '', clave = '';
   const filtra = () => {
@@ -1375,7 +1397,6 @@ async function confirmar(b) {
   if (_dia && Object.keys(_dia).length) await guardarDia(c.fecha, _dia); // copias de versiones anteriores
   if (!prev && entradaVacia(c)) return;
   const o = { ...(prev ? structuredClone(prev) : { ...filaVacia(b.id, b.tipo, c.fecha), escrita_el: ahora }), ...c };
-  const n1 = t => String(t || '').replace(/\r\n?/g, '\n');
   if (c.texto === undefined) o.texto = prev?.texto || '';
   else if (prev && b.base !== undefined && c.texto === b.base) o.texto = prev.texto; // no lo ha tocado aquí
   // Si el usuario no ha tocado el texto, se conserva el original exacto (con sus saltos de línea)
@@ -2328,7 +2349,8 @@ async function vAjustes() {
     <div class="card" id="otro"><b>Escribir desde otro aparato</b><p class="mute peq">Vale para el iPad, el iPhone y el ordenador. Quien tenga este enlace puede leer y cambiar tu diario: envíatelo solo a ti y borra el mensaje después.</p>
       <div class="fila">${navigator.share ? '<button id="oe">Enviarme el enlace</button>' : ''}<button id="oc">Copiar el enlace</button></div>
       <details><summary class="peq">Cómo se instala</summary><ol class="preg peq" style="margin-top:8px"><li>iPad o iPhone: abre asierporras.github.io/diario en Safari, toca Compartir y «Añadir a pantalla de inicio».</li><li>Abre la app desde el icono nuevo y pega el enlace donde te lo pide.</li><li>Ordenador: abre el enlace en Chrome o Edge. Se puede instalar desde el icono de la barra de direcciones.</li></ol></details></div>
-    <div class="card"><b>Copia de seguridad</b><p class="mute peq">Descarga todo lo que hay en este dispositivo en un archivo.</p><button id="exportar">Descargar copia (JSON)</button></div>
+    <div class="card"><b>Copia de seguridad</b><p class="mute peq">Un archivo con todo: entradas, notas, listas, datos y fotos. ${ajustes().copia ? 'La última es del ' + corta(ajustes().copia) + '.' : 'Todavía no has hecho ninguna.'} Guárdalo fuera del móvil y de tu cuenta de Google. Quien lo tenga puede leer tu diario.</p>
+      <div class="fila"><button id="exportar">Descargar copia</button><button id="restaurar">Restaurar</button></div></div>
     <details class="card"><summary><b>Conexión con Google</b></summary>
       <p class="mute peq">Normalmente se configura sola al abrir el enlace de emparejamiento.</p>
       <label for="cu">URL del servidor (Apps Script)</label><input id="cu" value="${esc(cfg.u || '')}">
@@ -2342,11 +2364,96 @@ async function vAjustes() {
   $('#otro').hidden = !cfg.u || V.discreto; $('#oc').onclick = () => copiarTexto(enlace()); $('#oe') && ($('#oe').onclick = () => navigator.share({ text: enlace() }).catch(() => {}));
   $('#gcfg').onclick = () => { cfg.u = $('#cu').value.trim(); cfg.k = $('#ck').value.trim(); guardarCfg(); aviso('Guardado'); sincronizar(); };
   $('#todo').onclick = async () => { await meta('ultimaSync', ''); await sincronizar(); aviso('Descargado'); };
-  $('#exportar').onclick = async () => {
-    const datos = { exportado: new Date().toISOString(), entradas: await idbAll('entradas'), notas: await idbAll('notas'), items: await idbAll('items') };
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 1)], { type: 'application/json' }));
-    a.download = 'diario-copia-' + iso(new Date()) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  $('#exportar').onclick = ev => descargarCopia(ev.target);
+  $('#restaurar').onclick = elegirCopia;
+}
+
+/* ---- Copia de seguridad ----
+   { diario: 2, exportado, entradas, notas, items, fotos: { id: dataURL } }. Las copias anteriores a la 2.3 no llevan `fotos` y también sirven. */
+async function descargarCopia(b) {
+  const antes = b.textContent; b.disabled = true;
+  try {
+    const m = await meta('fotosSubidas') || {}, ent = (await idbAll('entradas')).map(e => ({ ...e, fotos: (e.fotos || []).map(f => m[f] || f) }));
+    const ids = [...new Set(ent.filter(e => !e.borrado).flatMap(e => e.fotos))], sin = [], partes = [`{"diario":2,"exportado":${JSON.stringify(new Date().toISOString())},"version":"${VERSION}",\n"entradas":${JSON.stringify(ent)},\n"notas":${JSON.stringify(await idbAll('notas'))},\n"items":${JSON.stringify(await idbAll('items'))},\n"fotos":{`];
+    let n = 0;
+    for (const [i, id] of ids.entries()) {
+      b.textContent = `Foto ${i + 1} de ${ids.length}`; const d = await fotoSrc(id); if (!d) { sin.push(id); continue; }
+      partes.push(new Blob([(n++ ? ',' : '') + '\n' + JSON.stringify(id) + ':' + JSON.stringify(d)])); // cada foto sale de la memoria antes de leer la siguiente
+    }
+    partes.push('}}');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(partes, { type: 'application/json' }));
+    a.download = 'diario-copia-' + iso(new Date()) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    if (sin.length) { aviso(`Copia descargada, pero ${sin.length === 1 ? 'falta 1 foto' : 'faltan ' + sin.length + ' fotos'}. Repítela con conexión`); return false; }
+    await guardarAjustes({ copia: iso(new Date()) }); aviso('Copia descargada'); return true;
+  } catch (e) { aviso('No se pudo hacer la copia: ' + (e.message || e)); return false; }
+  finally { b.disabled = false; b.textContent = antes; }
+}
+const tocaCopia = () => vivas().length > 5 && !(V.copiaLuego > iso(new Date())) && (!ajustes().copia || (new Date() - fechaDe(ajustes().copia)) / 864e5 >= 30);
+function pedirCopia() {
+  panel('Copia de seguridad', `<p class="mute">Descarga un archivo con todo tu diario, fotos incluidas. Guárdalo fuera del móvil y de tu cuenta de Google, por ejemplo en el ordenador.</p>
+    <button class="prim" data-si style="width:100%">Descargar copia</button><button data-no style="width:100%;margin-top:8px">Recordármelo en una semana</button>`, (d, cerrar) => {
+    $('[data-si]', d).onclick = async ev => { if (await descargarCopia(ev.target)) { cerrar(); $('#copiames')?.remove(); } };
+    $('[data-no]', d).onclick = () => { guardarV({ copiaLuego: iso(new Date(Date.now() + 7 * 864e5)) }); cerrar(); $('#copiames')?.remove(); };
+  });
+}
+function elegirCopia() {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.id = 'archivoCopia'; i.hidden = true; document.body.appendChild(i);
+  i.oncancel = () => i.remove();
+  i.onchange = async () => {
+    const f = i.files[0]; i.remove(); if (!f) return; let j;
+    try { j = JSON.parse(await f.text()); if (!['entradas', 'notas', 'items'].every(t => Array.isArray(j[t]) && j[t].every(x => x && typeof x.id === 'string' && x.id))) throw 0; } catch { aviso('Ese archivo no es una copia del diario'); return; }
+    if (cfg.u && navigator.onLine) { aviso('Comparando…'); await sincronizar(); }
+    verCopia(j, new Map((await idbAll('items')).filter(x => x.borrado).map(x => [x.id, x])));
   };
+  i.click();
+}
+/** Restaurar solo añade. Lo que ya está aquí no se cambia ni se borra nunca */
+function verCopia(j, itBorr) {
+  const actual = (t, id) => S[t].get(id) || (t === 'items' ? itBorr.get(id) : undefined);
+  const faltan = [], borradas = [], otras = [], T = ['entradas', 'notas', 'items'];
+  for (const t of T) for (const f of j[t]) {
+    if (f.borrado) continue; const o = actual(t, f.id);
+    if (!o) faltan.push([t, f]); else if (o.borrado) borradas.push([t, f]);
+    else if (t !== 'items' && f.texto && n1(f.texto) !== n1(o.texto) && (t === 'notas' || TIPOS[f.tipo]) && ![...S[t].values()].some(x => x.id !== f.id && !x.borrado && n1(x.texto) === n1(f.texto) && x.fecha === f.fecha)) otras.push([t, f]);
+  }
+  const nE = l => l.filter(([t, f]) => t === 'entradas' && TIPOS[f.tipo]).length, nN = l => l.filter(([t]) => t === 'notas').length;
+  const di = l => { const e = nE(l), n = nN(l), r = l.length - e - n; return [e && `${e} ${e === 1 ? 'entrada' : 'entradas'}`, n && `${n} ${n === 1 ? 'nota' : 'notas'}`, r && `${r} ${r === 1 ? 'dato más' : 'temas, listas y otros datos'}`].filter(Boolean).join(', '); };
+  $('#aviso').classList.remove('si');
+  const nf = Object.keys(j.fotos || {}).length, todo = T.flatMap(t => j[t].filter(f => !f.borrado).map(f => [t, f]));
+  panel('Restaurar una copia', `<p class="mute">${j.exportado ? 'Copia del ' + corta(iso(new Date(j.exportado))) + '. ' : ''}Lleva ${di(todo) || 'cero entradas'}${nf ? ` y ${nf} ${nf === 1 ? 'foto' : 'fotos'}` : ', sin fotos'}.</p>
+    <p><b>${faltan.length ? 'Aquí faltan ' + di(faltan) + '.' : 'Aquí no falta nada de la copia.'}</b> Lo que ya tienes se queda como está.</p>
+    ${borradas.length ? `<label class="op"><span>Recuperar también lo que borraste<small>${di(borradas)}</small></span><input type="checkbox" id="rb"></label>` : ''}
+    ${otras.length ? `<label class="op"><span>Guardar aparte los textos que en la copia son distintos<small>${di(otras)}. Tendrás las dos versiones</small></span><input type="checkbox" id="ro"></label>` : ''}
+    <button class="prim" data-si style="width:100%;margin-top:14px">Restaurar</button><button data-no style="width:100%;margin-top:8px">Cancelar</button>`, (d, cerrar) => {
+    $('[data-no]', d).onclick = cerrar;
+    $('[data-si]', d).onclick = async ev => {
+      const b = ev.target, rb = $('#rb', d)?.checked, ro = $('#ro', d)?.checked; b.disabled = true; b.textContent = 'Restaurando…';
+      try {
+        const nuevas = await restaurarFotos(j.fotos || {}, b);
+        for (const [t, f] of [...faltan, ...(rb ? borradas : [])]) {
+          const o = structuredClone(f), ya = actual(t, f.id); for (const k of ['sync', '_textoNuevo', '_base', '_rest', '_sync', 'partes']) delete o[k];
+          o.borrado = false; if (ya) { if (ya.sync) o.sync = ya.sync; o._textoNuevo = true; } else o._rest = true;
+          if (o.fotos) o.fotos = o.fotos.map(x => nuevas[x] || x);
+          S[t].set(o.id, o); await idbPut(t, o); await aCola(t, o.id);
+        }
+        if (ro) for (const [t, f] of otras) await copiaAparte(t, f.fotos ? { ...f, fotos: f.fotos.map(x => nuevas[x] || x) } : f);
+        for (const e of S.entradas.values()) if (!e.borrado && (e.fotos || []).some(x => nuevas[x])) { e.fotos = e.fotos.map(x => nuevas[x] || x); await idbPut('entradas', e); await aCola('entradas', e.id); }
+        S.cola = (await idbAll('cola')).length; regMemo = fragMemo = null; cerrar(); aviso('Restaurado'); sincronizar(); if (location.hash === '#/' || !location.hash) navegar(); else location.hash = '#/';
+      } catch (e) { b.disabled = false; b.textContent = 'Reintentar'; aviso('No se ha terminado: ' + (e.message || e)); }
+    };
+  });
+}
+/** Trae las fotos al aparato. Si Drive ya no tiene alguna, se vuelve a subir con otro nombre: devuelve { nombre viejo: nombre nuevo } */
+async function restaurarFotos(fotos, b) {
+  const L = Object.entries(fotos).filter(([, d]) => /^data:image\//.test(d)), m = {};
+  for (const [i, [id, dataUrl]] of L.entries()) {
+    b.textContent = `Foto ${i + 1} de ${L.length}`; const local = id.startsWith('local:');
+    if (local) { if (!(await meta('fotosSubidas'))?.[id] && !await idbGet('fotos', id)) await idbPut('fotos', { id, dataUrl, pendiente: true, nombre: 'diario-restaurada.jpg' }); continue; }
+    if (!await idbGet('fotos', id)) await idbPut('fotos', { id, dataUrl });
+    if (!cfg.u || !navigator.onLine) continue;
+    try { await api('foto', { fileId: id }); } catch (e) { if (!e.servidor) continue; const n = 'local:' + rid(); await idbPut('fotos', { id: n, dataUrl, pendiente: true, nombre: 'diario-restaurada.jpg' }); m[id] = n; }
+  }
+  return m;
 }
 
 // Un fallo inesperado se ve en pantalla, en vez de parecer que un botón no hace nada
@@ -2366,7 +2473,8 @@ async function traer(b64) {
 function emparejar(b64) { const j = JSON.parse(decodeURIComponent(escape(atob(b64.replace(/-/g, '+').replace(/_/g, '/'))))); if (!/^https:\/\/script\.google\.com\//.test(j.u) || !j.k) throw new Error('enlace'); cfg.u = urlBuena(j.u); cfg.k = j.k; guardarCfg(); }
 /** Aparato nuevo: pide el enlace. En iPad la app instalada no comparte datos con Safari, por eso se pega aquí */
 function vConectar() {
-  poner('Diario', `<div class="sobre">${im('escribir')}<h2>Conecta este aparato</h2><p class="mute">En tu móvil, abre Diario, entra en Ajustes y copia el enlace de «Escribir desde otro aparato». Pégalo aquí.</p></div><textarea id="pe" rows="3" placeholder="Pega el enlace" aria-label="Enlace"></textarea><button class="prim" id="pes" style="width:100%;margin-top:10px">Conectar</button>`, {});
+  poner('Diario', `<div class="sobre">${im('escribir')}<h2>Conecta este aparato</h2><p class="mute">En tu móvil, abre Diario, entra en Ajustes y copia el enlace de «Escribir desde otro aparato». Pégalo aquí.</p></div><textarea id="pe" rows="3" placeholder="Pega el enlace" aria-label="Enlace"></textarea><button class="prim" id="pes" style="width:100%;margin-top:10px">Conectar</button><button id="rcop" style="width:100%;margin-top:8px">Restaurar una copia de seguridad</button>`, {});
+  $('#rcop').onclick = elegirCopia;
   $('#pes').onclick = async () => { const m = $('#pe').value.match(/emparejar=([A-Za-z0-9_\-=]+)/); try { emparejar(m[1]); } catch { aviso('Ese enlace no es válido. Cópialo entero'); return; } $('#pes').disabled = true; $('#pes').textContent = 'Descargando tu diario…'; document.activeElement?.blur(); await sincronizar(); if (S.error) { aviso('No se ha podido conectar: ' + S.error); $('#pes').disabled = false; $('#pes').textContent = 'Conectar'; return; } navegar(); };
 }
 
