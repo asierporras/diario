@@ -1,6 +1,6 @@
 """Todas las pantallas caben en 360 de ancho, sin errores, en claro y oscuro; sin conexión; compartir entero; velocidad con el procesador frenado."""
 from prueba import *
-PANT='#/ #/calendario #/calendario/2026 #/temas #/listas #/momentos #/notas #/vocabulario #/test #/creencias #/sucesos #/compartir #/privado #/medidas #/guias #/ajustes #/graficas #/comparar #/dia/2026-12-21 #/entrada/e-100 #/escribir/e-100 #/lista/lista-1'.split()
+PANT='#/ #/calendario #/calendario/2026 #/temas #/listas #/momentos #/notas #/vocabulario #/test #/creencias #/sucesos #/compartir #/privado #/etiquetas #/medidas #/guias #/ajustes #/graficas #/comparar #/dia/2026-12-21 #/entrada/e-100 #/escribir/e-100 #/lista/lista-1'.split()
 with sync_playwright() as p:
     for osc in(False,True):
         b,g=abrir(p,oscuro=osc); quieto(g); mal=[]

@@ -3,7 +3,7 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -135,9 +135,10 @@ const esPriv = (t, id) => (ajustes().privado || []).includes(t + ':' + id);
 const oculto = (t, id) => V.discreto && esPriv(t, id);
 const entradaPriv = e => (e.etiquetas || []).some(t => esPriv('etiqueta', t)) || (e.tipo === 'test' && esPriv('cuest', e.datos?.c || 'test'));
 const vivas = () => [...S.entradas.values()].filter(e => !e.borrado && TIPOS[e.tipo] && !(V.discreto && entradaPriv(e)));
+const fragPriv = f => (f.datos.temas || []).some(t => esPriv('tema', t)) || (f.datos.listas || []).some(l => esPriv('lista', l));
 /** Trozos privados de una entrada, sin solaparse. perdidos: marcas cuyo texto ya no aparece igual */
 function trozosPriv(e) {
-  const fs = fragmentosDe(e.id).filter(f => f.datos.temas.some(t => esPriv('tema', t))), us = fs.map(ubicar), l = [];
+  const fs = fragmentosDe(e.id).filter(fragPriv), us = fs.map(ubicar), l = [];
   for (const u of us.filter(Boolean).sort((a, b) => a.ini - b.ini)) { const z = l[l.length - 1]; if (z && u.ini <= z.fin) z.fin = Math.max(z.fin, u.fin); else l.push({ ...u }); }
   return { l, perdidos: us.filter(u => !u).length };
 }
@@ -660,6 +661,7 @@ function navegar(ev) {
     : a === 'compartir' ? () => vCompartir()
     : a === 'medidas' ? () => vMedidas()
     : a === 'privado' ? () => vPrivado()
+    : a === 'etiquetas' ? () => vEtiquetas()
     : a === 'guias' ? () => vGuias()
     : () => vInicio(q);
   if (!cfg.u && !S.entradas.size) { renderActual = null; vConectar(); return; }
@@ -687,14 +689,16 @@ function abrirCajon() {
   cerrarPanel();
   const d = document.createElement('div'); d.className = 'cajon'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Menú');
   const nr = repasos().length;
-  const L = [['temas', 'Temas'], ['listas', 'Listas'], ['momentos', 'Cartas y memorias'], ['notas', 'Notas'], ['vocabulario', 'Vocabulario', nr || ''], ['test', 'Test de interacciones'], ['creencias', 'Creencias a prueba', '', 'comparar'], ['sucesos', 'Contar algo que se repite'], 0, ['compartir', 'Compartir'], ['privado', 'Privado'], ['medidas', 'Qué registro cada día'], ['guias', 'Plantillas', '', 'plantillas'], ['ajustes', 'Ajustes']];
-  d.innerHTML = `<nav class="lat"><div class="lcab">${Cielo.html()}<b>Diario</b></div>${L.map(x => x ? `<a href="#/${x[0]}">${im(x[3] || x[0])}<span>${x[1]}</span>${x[2] ? `<em aria-label="${x[2]} por repasar">${x[2]}</em>` : ''}</a>` : '<hr>').join('')}${!cfg.u ? '<p class="falta">Sin conectar con Google. Abre tu enlace de emparejamiento.</p>' : $('#menu').classList.contains('mal') ? `<p class="falta">Hay ${S.cola} ${S.cola === 1 ? 'cambio' : 'cambios'} sin subir. Siguen guardados en el móvil.</p>` : ''}</nav>`;
+  const g = (k, n, l, fila) => `<details class="lg" data-lg="${k}"${(V.plegado || []).includes(k) ? '' : ' open'}><summary>${im(k)}<span>${n}</span></summary>${l.map(fila).join('') || '<a class="sub" href="#/ajustes"><span class="mute">Crear en Ajustes</span></a>'}</details>`;
+  const L = [['momentos', 'Cartas y memorias'], ['notas', 'Notas'], ['vocabulario', 'Vocabulario', nr || ''], ['test', 'Test de interacciones'], ['creencias', 'Creencias a prueba', '', 'comparar'], ['sucesos', 'Contar algo que se repite'], 0, ['compartir', 'Compartir'], ['privado', 'Privado'], ['medidas', 'Qué registro cada día'], ['guias', 'Plantillas', '', 'plantillas'], ['ajustes', 'Ajustes']];
+  d.innerHTML = `<nav class="lat"><div class="lcab">${Cielo.html()}<b>Diario</b></div>${g('listas', 'Listas', listas(), l => `<a class="sub" href="#/lista/${esc(l.id)}"><span>${esc(l.datos.nombre)}</span></a>`)}${g('temas', 'Temas', temas().filter(t => !t.datos.creencia), t => `<a class="sub" href="#/tema/${esc(t.id)}"><i style="--h:${+t.datos.h || 0}"></i><span>${esc(t.datos.nombre)}</span></a>`)}<hr>${L.map(x => x ? `<a href="#/${x[0]}">${im(x[3] || x[0])}<span>${x[1]}</span>${x[2] ? `<em aria-label="${x[2]} por repasar">${x[2]}</em>` : ''}</a>` : '<hr>').join('')}${!cfg.u ? '<p class="falta">Sin conectar con Google. Abre tu enlace de emparejamiento.</p>' : $('#menu').classList.contains('mal') ? `<p class="falta">Hay ${S.cola} ${S.cola === 1 ? 'cambio' : 'cambios'} sin subir. Siguen guardados en el móvil.</p>` : ''}</nav>`;
   document.body.appendChild(d);
   Cielo.pinta($('.lcab', d));
+  $$('[data-lg]', d).forEach(x => x.addEventListener('toggle', () => guardarV({ plegado: $$('[data-lg]:not([open])', d).map(y => y.dataset.lg) })));
   let hecho = false; const cerrar = () => { if (hecho) return; hecho = true; cerrarPanelSel = null; suelta(); quitarPanel(d); }, suelta = alAtras(cerrar);
   cerrarPanelSel = cerrar; d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('a')) cerrar(); }); d.addEventListener('keydown', ev => { if (ev.key === 'Escape') cerrar(); });
   let x0 = null; d.addEventListener('touchstart', ev => { x0 = ev.touches[0].clientX; }, { passive: true }); d.addEventListener('touchend', ev => { if (x0 !== null && ev.changedTouches[0].clientX < x0 - 60) cerrar(); x0 = null; }, { passive: true });
-  $('a', d).focus({ preventScroll: true });
+  $('summary', d).focus({ preventScroll: true });
 }
 
 /* ---------- vistas ---------- */
@@ -902,6 +906,8 @@ function pedirExtras(tema, m, fin) {
 }
 const pendientes = () => deTipo('fragmento').filter(f => esPendiente(f) && entradaDe(f) && !oculto('tema', especialDe(f))).sort((a, b) => porFecha(entradaDe(a), entradaDe(b)));
 const cerrarPendiente = (f, res, en = '') => { const { resultado, resuelto, en: _, ...d } = f.datos; return guardarFila(f, { datos: res ? { ...d, resultado: res, resuelto: new Date().toISOString(), en } : d }); };
+/** Los temas para los botones de la entrada: primero los que más usa */
+function temasPorUso() { const n = new Map(); for (const f of deTipo('fragmento')) for (const t of f.datos.temas || []) n.set(t, (n.get(t) || 0) + 1); return temas().filter(t => !t.datos.creencia && !ESPECIALES[t.id]).sort((a, b) => (n.get(b.id) || 0) - (n.get(a.id) || 0)); }
 function crearTema(nombre) {
   nombre = nombre.trim(); const ya = temas().find(t => norm(t.datos.nombre) === norm(nombre)); if (ya) return ya;
   const n = deTipo('tema').length;
@@ -917,7 +923,7 @@ function ubicar(f) {
   for (let i = t.indexOf(f.texto); i >= 0; i = t.indexOf(f.texto, i + 1)) if (mejor < 0 || Math.abs(i - ini) < Math.abs(mejor - ini)) mejor = i;
   return mejor < 0 ? null : { ini: mejor, fin: mejor + f.texto.length };
 }
-const entradaDe = f => { const e = S.entradas.get(f.datos.entrada); return e && !e.borrado && !cerrada(e) && !(V.discreto && (entradaPriv(e) || f.datos.temas.some(t => esPriv('tema', t)))) ? e : null; };
+const entradaDe = f => { const e = S.entradas.get(f.datos.entrada); return e && !e.borrado && !cerrada(e) && !(V.discreto && (entradaPriv(e) || fragPriv(f))) ? e : null; };
 let fragMemo = null; // índice por entrada; vale solo mientras se pinta una pantalla
 function fragmentosDe(id) {
   if (!fragMemo) { fragMemo = new Map(); queueMicrotask(() => { fragMemo = null; }); for (const f of deTipo('fragmento')) (fragMemo.get(f.datos.entrada) || fragMemo.set(f.datos.entrada, []).get(f.datos.entrada)).push(f); }
@@ -930,11 +936,36 @@ function recortar(t, ini, fin) { while (ini < fin && /\s/.test(t[ini])) ini++; w
 async function crearFragmento(e, ini, fin, ts, id, ex = {}) {
   const t = String(e.texto || ''); ({ ini, fin } = recortar(t, ini, fin)); if (fin <= ini) return null;
   const ya = fragmentosDe(e.id).find(f => { const u = ubicar(f); return u && u.ini === ini && u.fin === fin; });
-  if (ya) return guardarFila(ya, { datos: { ...ya.datos, temas: [...new Set([...ya.datos.temas, ...ts])] } });
-  const n = nuevaFila('fragmento', e.fecha, { entrada: e.id, ini, fin, temas: [...ts], ...ex }, t.slice(ini, fin)); if (id) n.id = id;
-  return guardarFila(n);
+  if (ya) return ponerTemas(ya, [...new Set([...destinos(ya), ...ts])]);
+  const n = nuevaFila('fragmento', e.fecha, conDestinos({ entrada: e.id, ini, fin, ...ex }, ts), t.slice(ini, fin)); if (id) n.id = id;
+  const g = await guardarFila(n); await pasarAListas(g); return g;
 }
-const ponerTemas = (f, ts) => guardarFila(f, ts.length ? { datos: { ...f.datos, temas: [...ts] } } : { borrado: true });
+/* Un fragmento puede ir a temas y a listas. En pantalla van juntos (destinos); en la hoja, separados: datos.temas y datos.listas */
+const esLista = id => String(id).startsWith('lista-');
+const destinos = f => [...(f.datos.temas || []), ...(f.datos.listas || [])];
+const conDestinos = (d, ds) => { const ls = ds.filter(esLista); return { ...d, temas: ds.filter(x => !esLista(x)), ...(ls.length || d.listas ? { listas: ls } : {}) }; };
+/** Cambia a qué va un fragmento. Sin nada, se quita la marca. El texto de la entrada no se toca */
+async function ponerTemas(f, ds) { const n = await guardarFila(f, ds.length ? { datos: conDestinos(f.datos, ds) } : { borrado: true }); await pasarAListas(n, f); return n; }
+/* Cada fragmento marcado en una lista tiene allí su idea (datos.frag). Mientras él no la cambie en la lista, sigue a la entrada */
+const idIdea = (f, l) => 'idea-' + f.id.replace('fragmento-', '') + '-' + l.replace('lista-', '');
+const intacta = (i, f) => i.texto === f.texto && !i.datos.antes?.length && !i.datos.ejemplos?.length && !i.datos.fin;
+/** n: el fragmento como queda; a: como estaba */
+async function pasarAListas(n, a = null) {
+  const eran = a && !a.borrado ? a.datos.listas || [] : [], son = n.borrado ? [] : n.datos.listas || [];
+  for (const l of son) {
+    const id = idIdea(n, l), i = S.entradas.get(id);
+    if (!i || (i.borrado && a && !eran.includes(l))) await guardarFila({ ...(i || filaVacia(id, 'idea', n.fecha)), borrado: false, fecha: n.fecha }, { texto: n.texto, datos: { lista: l, desde: n.fecha, v: n.fecha, antes: [], fin: '', orden: Date.now(), frag: n.id } });
+    else if (a && !i.borrado && intacta(i, a) && (a.texto !== n.texto || a.fecha !== n.fecha)) await guardarFila(i, { texto: n.texto, fecha: n.fecha, datos: { ...i.datos, desde: n.fecha, v: n.fecha } });
+  }
+  for (const l of eran) if (!son.includes(l)) { const i = S.entradas.get(idIdea(a, l)); if (i && !i.borrado && intacta(i, a)) await guardarFila(i, { borrado: true }); }
+}
+/** Al borrar una idea que vino de una entrada se quita su marca, no el párrafo */
+async function borrarIdea(i) {
+  await guardarFila(i, { borrado: true });
+  const f = S.entradas.get(i.datos.frag); if (f && !f.borrado) await ponerTemas(f, destinos(f).filter(x => x !== i.datos.lista));
+}
+/** La entrada de la que salió una idea, si sigue marcada en ella */
+const origenDe = i => { const f = S.entradas.get(i.datos.frag); return f && !f.borrado && (f.datos.listas || []).includes(i.datos.lista) && entradaDe(f) ? f : null; };
 
 /* Panel para elegir temas. Devuelve la lista de temas, [] si se quita la marca, o null si se cancela */
 let cerrarPanelSel = null;
@@ -943,13 +974,13 @@ function elegirTemas(actuales = [], existente = false) {
   cerrarPanel();
   return new Promise(ok => {
     const sel = new Set(actuales), foco = document.activeElement, d = document.createElement('div');
-    d.className = 'panelsel'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Elegir tema');
-    d.innerHTML = `<div class="caja"><b>¿A qué tema va?</b><div class="chips" data-ts></div>
+    d.className = 'panelsel'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Elegir tema o lista');
+    d.innerHTML = `<div class="caja"><b>¿A dónde va?</b><div data-ts></div>
       <div class="fila nuevo"><input type="text" placeholder="Tema nuevo" aria-label="Tema nuevo" autocomplete="off" enterkeyhint="done"><button type="button" data-crear>Crear</button></div>
       <div class="fila"><button type="button" data-no>Cancelar</button>${existente ? '<button type="button" class="peligro" data-quitar>Quitar marca</button>' : ''}<button type="button" class="prim" data-si>Listo</button></div></div>`;
     document.body.appendChild(d);
     const inp = $('input', d);
-    const pintar = () => { const l = [...Object.keys(ESPECIALES).filter(k => !oculto('tema', k)).map(k => ({ id: k, datos: ESPECIALES[k] })), ...temas().filter(t => !ESPECIALES[t.id])].sort((a, b) => !!a.datos.creencia - !!b.datos.creencia); $('[data-ts]', d).innerHTML = l.map(t => `<button type="button" class="chip tm" style="--h:${+t.datos.h || 0}" aria-pressed="${sel.has(t.id)}" data-t="${esc(t.id)}">${t.datos.ic ? im(t.datos.ic, 'p') : t.datos.creencia ? im('comparar', 'p') : ''}${esc(t.datos.nombre)}</button>`).join(''); };
+    const pintar = () => { const l = [...Object.keys(ESPECIALES).filter(k => !oculto('tema', k)).map(k => ({ id: k, datos: ESPECIALES[k] })), ...temas().filter(t => !ESPECIALES[t.id])].sort((a, b) => !!a.datos.creencia - !!b.datos.creencia); $('[data-ts]', d).innerHTML = (listas().length ? '<p class="gt">Temas</p>' : '') + '<div class="chips">' + l.map(t => `<button type="button" class="chip tm" style="--h:${+t.datos.h || 0}" aria-pressed="${sel.has(t.id)}" data-t="${esc(t.id)}">${t.datos.ic ? im(t.datos.ic, 'p') : t.datos.creencia ? im('comparar', 'p') : ''}${esc(t.datos.nombre)}</button>`).join('') + '</div>' + (listas().length ? `<p class="gt">Listas</p><div class="chips">${listas().map(t => `<button type="button" class="chip tm" style="--h:215" aria-pressed="${sel.has(t.id)}" data-t="${esc(t.id)}">${im('listas', 'p')}${esc(t.datos.nombre)}</button>`).join('')}</div>` : ''); };
     const crear = () => { if (!inp.value.trim()) return; const v = inp.value; inp.value = ''; sel.add(crearTema(v).id); pintar(); };
     let hecho = false; const fin = v => { if (hecho) return; hecho = true; cerrarPanelSel = null; suelta(); quitarPanel(d); if (foco?.isConnected && foco.matches('textarea')) foco.focus({ preventScroll: true }); ok(v); }, suelta = alAtras(() => fin(null));
     cerrarPanelSel = fin;
@@ -960,7 +991,7 @@ function elegirTemas(actuales = [], existente = false) {
       const c = ev.target.closest('[data-t]'); if (c) { sel.has(c.dataset.t) ? sel.delete(c.dataset.t) : sel.add(c.dataset.t); pintar(); return; }
       if (ev.target.closest('[data-crear]')) { if (!inp.value.trim()) { aviso('Escribe el nombre del tema'); inp.focus(); } return crear(); }
       if (ev.target.closest('[data-quitar]')) return fin([]);
-      if (ev.target.closest('[data-si]')) { crear(); if (!sel.size) { aviso('Elige o crea un tema'); return; } for (const k of sel) if (ESPECIALES[k]) especial(k); fin([...sel]); }
+      if (ev.target.closest('[data-si]')) { crear(); if (!sel.size) { aviso('Elige un tema o una lista'); return; } for (const k of sel) if (ESPECIALES[k]) especial(k); fin([...sel]); }
     });
     pintar();
   });
@@ -990,7 +1021,7 @@ function pintarMarcado(el, t, ms) {
     const a = cortes[i], b = cortes[i + 1], s = t.slice(a, b), den = ms.filter(m => m.ini <= a && m.fin >= b);
     if (!den.length) { fr.append(s); continue; }
     const m = document.createElement('mark'), menor = den.reduce((x, y) => y.fin - y.ini < x.fin - x.ini ? y : x);
-    m.textContent = s; m.style.setProperty('--h', S.entradas.get(menor.temas?.[0])?.datos?.h ?? ESPECIALES[menor.temas?.[0]]?.h ?? 165); if (menor.id) m.dataset.f = menor.id; fr.append(m);
+    m.textContent = s; m.style.setProperty('--h', S.entradas.get(menor.temas?.[0])?.datos?.h ?? ESPECIALES[menor.temas?.[0]]?.h ?? (esLista(menor.temas?.[0]) ? 215 : 165)); if (menor.id) m.dataset.f = menor.id; fr.append(m);
   }
   el.replaceChildren(fr);
 }
@@ -999,9 +1030,10 @@ function pintarMarcado(el, t, ms) {
 // El cuadro de texto convierte \r\n en \n: se pasa de una posición a otra sin tocar el texto
 const aCuadro = (t, p) => p - (t.slice(0, p).match(/\r\n/g) || []).length;
 function aOriginal(t, p) { let i = 0; for (let n = 0; n < p && i < t.length; n++) i += t[i] === '\r' && t[i + 1] === '\n' ? 2 : 1; return i; }
-const marcasDe = e => fragmentosDe(e.id).map(f => { const u = ubicar(f); return u && { id: f.id, ini: aCuadro(e.texto, u.ini), fin: aCuadro(e.texto, u.fin), temas: [...f.datos.temas], ...extras(f.datos) }; }).filter(Boolean);
+const marcasDe = e => fragmentosDe(e.id).map(f => { const u = ubicar(f); return u && { id: f.id, ini: aCuadro(e.texto, u.ini), fin: aCuadro(e.texto, u.fin), temas: destinos(f), ...extras(f.datos) }; }).filter(Boolean);
 function montarMarcas(txt, iniciales, alCambiar) {
-  let ms = structuredClone(iniciales), antes = txt.value, desde = null;
+  let ms = structuredClone(iniciales).filter(m => m.fin > m.ini || m.muerta), antes = txt.value, desde = null;
+  for (const m of ms) delete m.viva;
   const capa = $('#capa'), boton = $('#btnMarca'); boton.hidden = false;
   const pintar = () => {
     const t = txt.value, v = ms.filter(m => !m.muerta);
@@ -1020,6 +1052,11 @@ function montarMarcas(txt, iniciales, alCambiar) {
     while (s < tope - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
     const fa = a.length - s, fb = b.length - s, d = b.length - a.length;
     for (const m of ms) {
+      if (m.viva) { // tema abierto: llega hasta donde se escribe
+        if (p < m.ini && fa <= m.ini) { m.ini += d; m.fin += d; }
+        else { m.fin = m.fin >= fa ? m.fin + d : fb > p ? Math.max(m.fin, fb) : Math.min(m.fin, b.length); m.ini = Math.min(m.ini, p); m.fin = Math.max(m.ini, m.fin); }
+        continue;
+      }
       if (m.muerta) { const i = b.indexOf(m.muerta); if (i >= 0) { m.ini = i; m.fin = i + m.muerta.length; delete m.muerta; } continue; }
       const cita = a.slice(m.ini, m.fin);
       if (m.fin <= p) continue;
@@ -1051,7 +1088,7 @@ function montarMarcas(txt, iniciales, alCambiar) {
     pintar();
   };
   // Cada marca nace con su identificador: guardar varias veces mientras se escribe no la duplica
-  const poner1 = (r, ts) => { const ya = ms.find(m => !m.muerta && m.ini === r.ini && m.fin === r.fin); if (ya) ya.temas = [...new Set([...ya.temas, ...ts])]; else ms.push({ id: 'fragmento-' + rid(), ...r, temas: ts }); };
+  const poner1 = (r, ts) => { const ya = ms.find(m => !m.muerta && !m.viva && m.ini === r.ini && m.fin === r.fin); if (ya) ya.temas = [...new Set([...ya.temas, ...ts])]; else ms.push({ id: 'fragmento-' + rid(), ...r, temas: ts }); };
   /** Marca lo seleccionado, o el párrafo del cursor, con un tema especial. Si ya lo está, lo quita */
   const alternar = tema => {
     const t = txt.value; let ini = txt.selectionStart, fin = txt.selectionEnd;
@@ -1059,33 +1096,53 @@ function montarMarcas(txt, iniciales, alCambiar) {
     if (ya) { ya.temas = ya.temas.filter(x => x !== tema); if (!ya.temas.length) ms = ms.filter(m => m !== ya); pintar(); alCambiar(); aviso('Marca quitada'); return; }
     if (ini === fin) { if (!t.slice(0, ini).split('\n').pop().trim() && !t.slice(ini).split('\n')[0].trim()) { const p = t.slice(0, ini).trimEnd(); ini = fin = p.length; } ini = t.lastIndexOf('\n', ini - 1) + 1; const z = t.indexOf('\n', fin); fin = z < 0 ? t.length : z; }
     const r = recortar(t, ini, fin); if (r.fin <= r.ini) { aviso('Escríbelo primero y luego toca aquí'); return; }
-    especial(tema); poner1(r, [tema]); pintar(); alCambiar();
+    if (ESPECIALES[tema]) especial(tema); poner1(r, [tema]); pintar(); alCambiar();
+    if (esLista(tema)) { aviso('Irá a «' + S.entradas.get(tema).datos.nombre + '»'); return; }
     pedirExtras(tema, ms.find(m => !m.muerta && m.ini === r.ini && m.fin === r.fin), alCambiar);
   };
+  /** Abre un tema donde está el cursor, o lo cierra si ya estaba abierto. Con algo seleccionado, marca eso */
+  const seccion = tema => {
+    const n = S.entradas.get(tema).datos.nombre, a = txt.selectionStart, b = txt.selectionEnd, v = ms.find(m => m.viva && m.temas.includes(tema));
+    if (v) {
+      const r = recortar(txt.value, v.ini, Math.max(v.fin, b)), ya = ms.find(m => !m.muerta && !m.viva && m.ini === r.ini && m.fin === r.fin); ms = ms.filter(m => m !== v);
+      if (r.fin <= r.ini) aviso('No has escrito nada dentro: no se marca');
+      else { if (ya) ya.temas = [...new Set([...ya.temas, tema])]; else ms.push({ id: v.id, ...r, temas: v.temas }); aviso('«' + n + '» termina aquí'); }
+    } else if (a !== b) { const r = recortar(txt.value, a, b); if (r.fin <= r.ini) return; poner1(r, [tema]); aviso('Marcado en «' + n + '»'); }
+    else {
+      const m = ms.find(m => !m.muerta && !m.viva && m.temas.includes(tema) && a > m.ini && a < m.fin);
+      if (m) { m.temas = m.temas.filter(x => x !== tema); if (!m.temas.length) ms = ms.filter(x => x !== m); aviso('Marca quitada'); }
+      else { ms.push({ id: 'fragmento-' + rid(), ini: a, fin: a, temas: [tema], viva: true }); aviso('Empieza «' + n + '». Tócalo otra vez cuando termines'); }
+    }
+    pintar(); alCambiar();
+  };
   pintar();
-  return { lista: () => structuredClone(ms), alternar, tiene: tema => ms.some(m => !m.muerta && m.temas.includes(tema)) };
+  return { lista: () => structuredClone(ms), alternar, seccion, abierta: tema => ms.some(m => m.viva && m.temas.includes(tema)), tiene: tema => ms.some(m => !m.muerta && m.temas.includes(tema)) };
 }
 async function guardarMarcas(e, ms) {
   const previas = new Map(fragmentosDe(e.id).map(f => [f.id, f])), t = String(e.texto || ''), cr = t.includes('\r\n');
   for (const m of ms) {
     if (m.muerta) continue;
-    const ini = cr ? aOriginal(t, m.ini) : m.ini, fin = cr ? aOriginal(t, m.fin) : m.fin, r = recortar(t, ini, fin), f = previas.get(m.id);
+    const ini = cr ? aOriginal(t, m.ini) : m.ini, fin = cr ? aOriginal(t, m.fin) : m.fin, r = recortar(t, ini, fin), f = previas.get(m.id), ds = destinos({ datos: conDestinos({}, m.temas) });
     previas.delete(m.id);
     if (r.fin <= r.ini) { if (f) await guardarFila(f, { borrado: true }); continue; }
     if (!f) { await crearFragmento(e, r.ini, r.fin, m.temas, m.id, extras(m)); continue; }
     const texto = t.slice(r.ini, r.fin);
-    if (f.texto !== texto || f.fecha !== e.fecha || f.datos.ini !== r.ini || f.datos.fin !== r.fin || String(f.datos.temas) !== String(m.temas) || EXTRAS.some(k => String(f.datos[k] ?? '') !== String(m[k] ?? ''))) await guardarFila(f, { texto, fecha: e.fecha, datos: { ...f.datos, conf: '', senal: '', para: '', ...extras(m), ...r, temas: m.temas } });
+    if (f.texto !== texto || f.fecha !== e.fecha || f.datos.ini !== r.ini || f.datos.fin !== r.fin || String(destinos(f)) !== String(ds) || EXTRAS.some(k => String(f.datos[k] ?? '') !== String(m[k] ?? ''))) await pasarAListas(await guardarFila(f, { texto, fecha: e.fecha, datos: conDestinos({ ...f.datos, conf: '', senal: '', para: '', ...extras(m), ...r }, ds) }), f);
   }
   // Marcas quitadas, o cuyo texto ha borrado el usuario. Las que ya estaban sin localizar se quedan
-  for (const f of previas.values()) if (ms.some(m => m.id === f.id) || ubicar(f)) await guardarFila(f, { borrado: true });
+  for (const f of previas.values()) {
+    if (ms.some(m => m.id === f.id)) await guardarFila(f, { borrado: true }); // ha borrado el texto: lo que pasó a una lista se queda en ella
+    else if (ubicar(f)) await ponerTemas(f, []);
+  }
 }
 
 /* ---- marcar al releer ---- */
 function montarLectura(e, irA) {
   const el = $('#pTexto'), t = String(e.texto), caja = el.parentElement;
-  let modo = false, sel = null, elegidos = new Set(), barra = null;
-  const actuales = () => fragmentosDe(e.id).map(f => ({ ...ubicar(f), id: f.id, temas: f.datos.temas })).filter(m => m.fin);
-  const pintar = () => pintarMarcado(el, t, actuales());
+  let modo = false, sel = null, elegidos = new Set(), barra = null, ver = !!irA;
+  const actuales = () => fragmentosDe(e.id).map(f => ({ ...ubicar(f), id: f.id, temas: destinos(f) })).filter(m => m.fin);
+  const pintar = () => { const l = actuales(), b = $('#vermarcas'); pintarMarcado(el, t, ver ? l : []); b.hidden = !l.length || modo; b.setAttribute('aria-pressed', ver); b.textContent = ver ? 'Ocultar marcas' : 'Ver marcas'; };
+  $('#vermarcas').onclick = () => { ver = !ver; pintar(); };
   const parrafos = [...t.matchAll(/[^\r\n]+/g)].map(m => ({ ini: m.index, fin: m.index + m[0].length })).filter(p => t.slice(p.ini, p.fin).trim());
   const pintarModo = () => {
     const fr = document.createDocumentFragment(); let u = 0;
@@ -1107,8 +1164,8 @@ function montarLectura(e, irA) {
     sel = n; pintarBarra();
   }
   $('#marcar').onclick = () => {
-    modo = true; caja.dataset.marcando = 1; $('#marcar').hidden = true;
-    barra = document.createElement('div'); barra.className = 'barramarca'; barra.innerHTML = '<span></span><button type="button">Cancelar</button><button type="button" class="prim">Elegir tema</button>';
+    modo = true; caja.dataset.marcando = 1; $('#marcar').hidden = $('#vermarcas').hidden = true;
+    barra = document.createElement('div'); barra.className = 'barramarca'; barra.innerHTML = '<span></span><button type="button">Cancelar</button><button type="button" class="prim">Elegir</button>';
     vista().appendChild(barra);
     const [no, si] = $$('button', barra); si.onpointerdown = si.onmousedown = ev => ev.preventDefault(); no.onclick = salir;
     si.onclick = async () => {
@@ -1117,14 +1174,14 @@ function montarLectura(e, irA) {
       else for (const i of [...elegidos].sort((a, b) => a - b)) { const u = rs[rs.length - 1]; if (u && u.i === i - 1) { u.fin = parrafos[i].fin; u.i = i; } else rs.push({ ...parrafos[i], i }); }
       const ts = await elegirTemas(); if (!ts?.length || !el.isConnected) return;
       for (const r of rs) await crearFragmento(e, r.ini, r.fin, ts);
-      salir(); aviso(rs.length === 1 ? 'Marcado' : rs.length + ' fragmentos marcados');
+      ver = true; salir(); aviso(rs.length === 1 ? 'Marcado' : rs.length + ' fragmentos marcados');
     };
     document.addEventListener('selectionchange', mirar); pintarModo();
   };
   el.onclick = async ev => {
     if (modo) { const p = ev.target.closest('.par'); if (!p || sel) return; const i = +p.dataset.i; elegidos.has(i) ? elegidos.delete(i) : elegidos.add(i); p.classList.toggle('si', elegidos.has(i)); pintarBarra(); return; }
     const m = ev.target.closest('mark[data-f]'); if (!m || !getSelection().isCollapsed) return;
-    const f = S.entradas.get(m.dataset.f), ts = await elegirTemas(f.datos.temas, true);
+    const f = S.entradas.get(m.dataset.f), ts = await elegirTemas(destinos(f), true);
     if (ts) { await ponerTemas(f, ts); if (el.isConnected) pintar(); }
   };
   pintar();
@@ -1133,10 +1190,12 @@ function montarLectura(e, irA) {
 
 /* ---- sección Temas ---- */
 const creencias = () => temas().filter(t => t.datos.creencia);
+async function nuevoTema() { const v = await pedirNombre('Nuevo tema', 'Nombre del tema'); if (v) location.hash = '#/tema/' + crearTema(v).id; }
+async function nuevaLista() { const v = await pedirNombre('Nueva lista', 'Nombre de la lista'); if (v) location.hash = '#/lista/' + guardarYa(nuevaFila('lista', diaDiario(), { nombre: v, desc: '' })).id; }
 function vTemas() {
   poner('Temas', `<button class="nuevo" id="nt">＋ Nuevo tema</button>
     <div class="rejilla" style="margin-top:16px">${temas().filter(t => !t.datos.creencia).map(t => { const fs = fragmentosTema(t.id); return `<a class="tesela tema" style="--h:${+t.datos.h || 0}" href="#/tema/${esc(t.id)}">${ESPECIALES[t.id] ? im(ESPECIALES[t.id].ic) : ''}<b>${esc(t.datos.nombre)}</b><span>${fs.length} ${fs.length === 1 ? 'fragmento' : 'fragmentos'}${fs.some(esPendiente) ? ', ' + fs.filter(esPendiente).length + ' sin cerrar' : ''}${esPriv('tema', t.id) ? im('privado', 'p') : ''}</span></a>`; }).join('') || '<p class="vacio">Aún no hay temas. Crea uno aquí, o marca un trozo con el marcador al escribir o al releer.</p>'}</div>`, { atras: true });
-  $('#nt').onclick = async () => { const v = await pedirNombre('Nuevo tema', 'Nombre del tema'); if (v) location.hash = '#/tema/' + crearTema(v).id; };
+  $('#nt').onclick = nuevoTema;
 }
 function vTema(id) {
   const t = S.entradas.get(id);
@@ -1166,19 +1225,19 @@ function vTema(id) {
   }, 60);
   const pintar = () => {
     const l = lista(); lineaTema(l); $('#nf').textContent = l.length + (l.length === 1 ? ' fragmento' : ' fragmentos'); $('#ord').textContent = viejo ? 'Más antiguos primero' : 'Más recientes primero';
-    $('#fs').innerHTML = l.map(f => { const otros = f.datos.temas.filter(x => x !== id).map(x => S.entradas.get(x)).filter(x => x && !x.borrado);
+    $('#fs').innerHTML = l.map(f => { const otros = destinos(f).filter(x => x !== id && !(esLista(x) && oculto('lista', x))).map(x => S.entradas.get(x)).filter(x => x && !x.borrado);
       return `<div class="card frag" style="--h:${+t.datos.h || 0}" data-f="${esc(f.id)}"><div class="t"><a href="#/entrada/${esc(f.datos.entrada)}?f=${esc(f.id)}"><b>${esc(tituloFecha(entradaDe(f).fecha))}</b></a><button type="button" class="chip" data-ed aria-label="Cambiar los temas de este fragmento">${IC.marca}</button></div><p class="texto"></p>${id === especialDe(f) ? extrasHTML(f.datos) + `<div class="resp" data-res>${Object.entries({ ...ESPECIALES[id].r, x: 'Ya no importa' }).map(([k, n]) => `<button type="button" class="chip" data-x="${k}" aria-pressed="${f.datos.resultado === k}">${n}</button>`).join('')}</div>` : ''}
-        ${otros.length ? `<div class="chips">${otros.map(o => `<a class="chip tm" style="--h:${+o.datos.h || 0}" href="#/tema/${esc(o.id)}">${esc(o.datos.nombre)}</a>`).join('')}</div>` : ''}${ubicar(f) ? '' : '<p class="mute peq">Este trozo ya no está igual en la entrada; se muestra como lo marcaste.</p>'}</div>`; }).join('') || '<p class="vacio">Sin fragmentos todavía.</p>';
+        ${otros.length ? `<div class="chips">${otros.map(o => `<a class="chip tm" style="--h:${+o.datos.h || 0}" href="#/${o.tipo}/${esc(o.id)}">${esc(o.datos.nombre)}</a>`).join('')}</div>` : ''}${ubicar(f) ? '' : '<p class="mute peq">Este trozo ya no está igual en la entrada; se muestra como lo marcaste.</p>'}</div>`; }).join('') || '<p class="vacio">Sin fragmentos todavía.</p>';
     $$('[data-f]', $('#fs')).forEach((c, i) => { $('.texto', c).textContent = l[i].texto; });
   };
   pintar();
   $('#ord').onclick = () => { viejo = !viejo; sessionStorage.setItem('tema_orden', viejo ? 'viejo' : ''); pintar(); };
-  $('#fs').onclick = async ev => { const x = ev.target.closest('[data-x]'); if (x) { const f = S.entradas.get(x.closest('[data-f]').dataset.f); await cerrarPendiente(f, f.datos.resultado === x.dataset.x ? '' : x.dataset.x); if ($('#fs')) pintar(); return; } if (!ev.target.closest('[data-ed]')) return; const f = S.entradas.get(ev.target.closest('[data-f]').dataset.f), ts = await elegirTemas(f.datos.temas, true); if (ts) { await ponerTemas(f, ts); if ($('#fs')) pintar(); } };
+  $('#fs').onclick = async ev => { const x = ev.target.closest('[data-x]'); if (x) { const f = S.entradas.get(x.closest('[data-f]').dataset.f); await cerrarPendiente(f, f.datos.resultado === x.dataset.x ? '' : x.dataset.x); if ($('#fs')) pintar(); return; } if (!ev.target.closest('[data-ed]')) return; const f = S.entradas.get(ev.target.closest('[data-f]').dataset.f), ts = await elegirTemas(destinos(f), true); if (ts) { await ponerTemas(f, ts); if ($('#fs')) pintar(); } };
   $('#buscarA').onclick = () => location.hash = '#/tema/' + id + '/buscar';
   $('#copiarT').onclick = () => copiarTexto([t.datos.nombre, ...lista().map(f => tituloFecha(entradaDe(f).fecha) + '\n' + f.texto)].join('\n\n'));
   $('#teg').onclick = async () => { const v = $('#ten').value.trim(); if (!v) return; const x = S.entradas.get(id); await guardarFila(x, { datos: { ...x.datos, nombre: v } }); aviso('Guardado'); vTema(id); };
   seguro($('#teb'), async () => {
-    for (const f of deTipo('fragmento').filter(f => f.datos.temas.includes(id))) await ponerTemas(f, f.datos.temas.filter(x => x !== id));
+    for (const f of deTipo('fragmento').filter(f => f.datos.temas.includes(id))) await ponerTemas(f, destinos(f).filter(x => x !== id));
     await guardarFila(S.entradas.get(id), { borrado: true }); aviso('Tema borrado'); location.replace('#/temas');
   });
 }
@@ -1212,7 +1271,7 @@ function vTemaBuscar(id) {
   $('#bp').addEventListener('change', recordar);
   $('#br').addEventListener('click', async ev => {
     const b = ev.target.closest('[data-r]'); if (!b) return; const r = res[+b.dataset.r], s = suyo(r);
-    if (s) await ponerTemas(s, s.datos.temas.filter(x => x !== id)); else await crearFragmento(r.e, r.ini, r.fin, [id]);
+    if (s) await ponerTemas(s, destinos(s).filter(x => x !== id)); else await crearFragmento(r.e, r.ini, r.fin, [id]);
     const si = !!suyo(r); b.setAttribute('aria-pressed', si); b.textContent = si ? '✓ En el tema' : '＋ Añadir';
   });
   if ($('#bp').value) buscar(); else $('#bp').focus();
@@ -1221,7 +1280,10 @@ function vTemaBuscar(id) {
 /* ---- Listas: ideas propias que cambian con el tiempo ----
    Cada idea guarda desde cuándo está, sus versiones anteriores y, si ya no vale, hasta cuándo valió. */
 const listas = () => deTipo('lista').filter(l => !oculto('lista', l.id)).sort(porNombre);
-const ideasDe = id => deTipo('idea').filter(i => i.datos.lista === id).sort((a, b) => (b.datos.orden || 0) - (a.datos.orden || 0));
+/** Una idea que salió de una entrada no puede enseñar lo que allí está cerrado o es privado */
+const deCarta = i => { const f = S.entradas.get(i.datos.frag), e = f && S.entradas.get(f.datos.entrada); return !!e && !e.borrado && cerrada(e); };
+const ideaPriv = i => { const f = S.entradas.get(i.datos.frag), e = f && !f.borrado && S.entradas.get(f.datos.entrada); return !!e && (fragPriv(f) || entradaPriv(e)); };
+const ideasDe = id => deTipo('idea').filter(i => i.datos.lista === id && !deCarta(i) && !(V.discreto && ideaPriv(i))).sort((a, b) => (b.datos.orden || 0) - (a.datos.orden || 0));
 /** Texto que tenía la idea al final de un día, o null si no estaba en la lista */
 function ideaEn(i, f) {
   const d = i.datos; if (d.desde > f || (d.fin && d.fin <= f)) return null;
@@ -1229,15 +1291,29 @@ function ideaEn(i, f) {
   return [...(d.antes || [])].reverse().find(a => a.desde <= f)?.texto ?? null;
 }
 const corta = f => tituloFecha(f).slice(2);
+const ejemplosTxt = i => (i.datos.ejemplos || []).map(x => '\n  Ejemplo: ' + x.texto).join('');
+/** Lo que apuntó en sus listas un día. No sale lo que ya está escrito en la propia entrada */
+function deListas(f, entrada) {
+  const l = [];
+  for (const x of listas()) if (!x.datos.sinDiario) for (const i of ideasDe(x.id)) {
+    const o = origenDe(i); if (i.datos.desde === f && !(o && (!entrada || o.datos.entrada === entrada))) l.push({ x, t: [...(i.datos.antes || [])][0]?.texto ?? i.texto });
+    for (const e of i.datos.ejemplos || []) if (e.f === f) l.push({ x, t: e.texto, ej: true });
+  }
+  return l;
+}
+function deListasHTML(f, entrada) {
+  const l = deListas(f, entrada); if (!l.length) return '';
+  return `<details class="card dlis"${l.length < 5 ? ' open' : ''}><summary>${im('listas', 'p')}<b>En tus listas este día</b><span class="mute peq">${l.length}</span></summary>${l.map(({ x, t, ej }) => `<a href="#/lista/${esc(x.id)}"><small class="mute">${esc(x.datos.nombre)}${ej ? ', ejemplo' : ''}</small><span class="texto">${esc(t)}</span></a>`).join('')}</details>`;
+}
 function vListas() {
   poner('Listas', `<button class="nuevo" id="nl">＋ Nueva lista</button>
     <div style="margin-top:12px">${listas().map(l => { const is = ideasDe(l.id), v = is.filter(i => !i.datos.fin), u = is.map(i => [i.datos.v, i.datos.fin || ''].sort().pop()).sort().pop(); return `<a class="card ent" href="#/lista/${esc(l.id)}"><div class="t"><b>${esc(l.datos.nombre)}</b><span class="mute peq">${esPriv('lista', l.id) ? im('privado', 'p') : ''}${v.length}</span></div>${l.datos.desc ? `<p>${esc(l.datos.desc)}</p>` : ''}${u ? `<p>Último cambio: ${corta(u)}</p>` : ''}</a>`; }).join('') || '<p class="vacio">Aún no hay listas. Crea la primera con el nombre que quieras.</p>'}</div>`, { atras: true });
-  $('#nl').onclick = async () => { const v = await pedirNombre('Nueva lista', 'Nombre de la lista'); if (v) location.hash = '#/lista/' + guardarYa(nuevaFila('lista', diaDiario(), { nombre: v, desc: '' })).id; };
+  $('#nl').onclick = nuevaLista;
 }
 function vLista(id) {
   const l = S.entradas.get(id);
   if (!l || l.borrado) { poner('Lista', '<p class="vacio">No encuentro esta lista.</p>', { atras: true }); return; }
-  const hoy = diaDiario(), claveB = 'borrador:lista:' + id; let abierta = null, modo = '', dia = '';
+  const hoy = diaDiario(), claveB = 'borrador:lista:' + id; let abierta = null, modo = '', dia = '', cual = '';
   poner(l.datos.nombre, `${l.datos.desc ? '<p class="mute" id="ld" style="margin-top:0;white-space:pre-wrap"></p>' : ''}
     <form class="card" id="ni"><textarea id="nit" rows="2" placeholder="Escribe algo nuevo" aria-label="Escribe algo nuevo"></textarea>
       <div class="fila" style="margin-top:8px"><input type="date" id="nif" value="${hoy}" max="${hoy}" aria-label="Desde cuándo"><button class="prim">Añadir</button></div></form>
@@ -1245,19 +1321,21 @@ function vLista(id) {
     <div class="card"><label for="ldia" style="margin-top:0">Ver cómo era esta lista el día</label><div class="fila"><input type="date" id="ldia" max="${hoy}"><button type="button" id="lhoy" hidden style="flex:none">Volver a hoy</button></div></div>
     <div class="fila"><button id="lcop">Copiar lista</button></div>
     <details class="card" style="margin-top:12px"><summary>Editar lista</summary><label for="len">Nombre</label><input id="len" value="${esc(l.datos.nombre)}"><label for="led">Para qué es (opcional)</label><textarea id="led" rows="2">${esc(l.datos.desc)}</textarea>
+      <label class="op"><span>Enseñar en el diario lo que apunto aquí<small>Sale debajo de la entrada de ese día. No se añade a tu texto</small></span><input type="checkbox" id="ledi"${l.datos.sinDiario ? '' : ' checked'}></label>
       <div class="fila" style="margin-top:10px"><button id="leg">Guardar</button><button id="leb" class="peligro">Borrar lista</button></div></details>`, { atras: true });
   if ($('#ld')) $('#ld').textContent = l.datos.desc;
   $('#nit').value = localStorage.getItem(claveB) || '';
   $('#nit').addEventListener('input', () => localStorage.setItem(claveB, $('#nit').value));
   const tarjeta = i => {
-    const d = i.datos, ab = abierta === i.id, n = (d.antes || []).length;
-    return `<div class="card idea${d.fin ? ' fin' : ''}" data-i="${esc(i.id)}">${ab && modo ? `<textarea data-ed rows="3" aria-label="Texto"></textarea><div class="fila" style="margin-top:8px"><button type="button" data-a="no">Cancelar</button><button type="button" class="prim" data-a="guardar">Guardar</button></div>`
-      : `<button type="button" class="abrir" aria-expanded="${ab}"><span class="texto"></span><small class="mute">${d.fin ? corta(d.desde) + ' – ' + corta(d.fin) : 'Desde el ' + corta(d.desde)}${n ? ` · ha cambiado ${n === 1 ? 'una vez' : n + ' veces'}` : ''}</small></button>
-        ${ab ? `${n ? `<div class="antes">${d.antes.map(a => `<div><small class="mute">${corta(a.desde)} – ${corta(a.hasta)}</small><p class="texto"></p></div>`).reverse().join('')}</div>` : ''}
-        <div class="fila accs">${d.fin ? '<button type="button" data-a="vuelve">Vuelve a ser así</button>' : '<button type="button" data-a="cambio">Ha cambiado</button><button type="button" data-a="fin">Ya no es así</button><button type="button" data-a="sube">Subir</button><button type="button" data-a="baja">Bajar</button>'}<button type="button" data-a="corregir">Corregir</button><button type="button" class="peligro" data-a="borrar">Borrar</button></div>` : ''}`}</div>`;
+    const d = i.datos, ab = abierta === i.id, n = (d.antes || []).length, ej = d.ejemplos || [], o = ab ? origenDe(i) : null;
+    return `<div class="card idea${d.fin ? ' fin' : ''}" data-i="${esc(i.id)}">${ab && modo === 'ejemplo' ? `<p class="texto" data-de></p><textarea data-ed rows="3" aria-label="Ejemplo" placeholder="Un caso concreto"></textarea><div class="fila" style="margin-top:8px"><button type="button" data-a="no">Cancelar</button>${cual ? '<button type="button" class="peligro" data-a="quitaej">Quitar</button>' : ''}<button type="button" class="prim" data-a="guardar">Guardar</button></div>` : ab && modo ? `<textarea data-ed rows="3" aria-label="Texto"></textarea><div class="fila" style="margin-top:8px"><button type="button" data-a="no">Cancelar</button><button type="button" class="prim" data-a="guardar">Guardar</button></div>`
+      : `<button type="button" class="abrir" aria-expanded="${ab}"><span class="texto"></span><small class="mute">${d.fin ? corta(d.desde) + ' – ' + corta(d.fin) : 'Desde el ' + corta(d.desde)}${n ? ` · ha cambiado ${n === 1 ? 'una vez' : n + ' veces'}` : ''}${ej.length ? ` · ${ej.length === 1 ? '1 ejemplo' : ej.length + ' ejemplos'}` : ''}</small></button>
+        ${ab ? `${o ? `<p class="peq" style="margin:8px 0 0"><a href="#/entrada/${esc(o.datos.entrada)}?f=${esc(o.id)}">Ver en la entrada del ${corta(entradaDe(o).fecha)}</a></p>` : ''}${ej.length ? `<div class="ejs"><b class="peq">Ejemplos</b>${ej.map(x => `<button type="button" class="abrir" data-ej="${esc(x.id)}"><span class="texto"></span><small class="mute">${corta(x.f)}</small></button>`).join('')}</div>` : ''}${n ? `<div class="antes">${d.antes.map(a => `<div><small class="mute">${corta(a.desde)} – ${corta(a.hasta)}</small><p class="texto"></p></div>`).reverse().join('')}</div>` : ''}
+        <div class="fila accs"><button type="button" data-a="ejemplo">＋ Ejemplo</button>${d.fin ? '<button type="button" data-a="vuelve">Vuelve a ser así</button>' : '<button type="button" data-a="cambio">Ha cambiado</button><button type="button" data-a="fin">Ya no es así</button><button type="button" data-a="sube">Subir</button><button type="button" data-a="baja">Bajar</button>'}<button type="button" data-a="corregir">Corregir</button><button type="button" class="peligro" data-a="borrar">Borrar</button></div>` : ''}`}</div>`;
   };
   const poneTextos = () => $$('[data-i]', $('#is')).forEach(c => {
-    const i = S.entradas.get(c.dataset.i); if ($('[data-ed]', c)) { $('[data-ed]', c).value = i.texto; return; }
+    const i = S.entradas.get(c.dataset.i); if ($('[data-ed]', c)) { if (modo === 'ejemplo') $('[data-de]', c).textContent = i.texto; $('[data-ed]', c).value = modo === 'ejemplo' ? i.datos.ejemplos?.find(x => x.id === cual)?.texto || '' : i.texto; return; }
+    $$('[data-ej] .texto', c).forEach((p, n) => { p.textContent = i.datos.ejemplos[n].texto; });
     $('.abrir .texto', c).textContent = i.texto; [...(i.datos.antes || [])].reverse().forEach((a, n) => { const p = $$('.antes .texto', c)[n]; if (p) p.textContent = a.texto; });
   });
   const pintar = () => {
@@ -1281,25 +1359,28 @@ function vLista(id) {
   };
   $('#is').addEventListener('click', async ev => {
     const c = ev.target.closest('[data-i]'); if (!c) return; const i = S.entradas.get(c.dataset.i), d = i.datos;
+    const je = ev.target.closest('[data-ej]'); if (je) { modo = 'ejemplo'; cual = je.dataset.ej; pintar(); $('[data-ed]', $('#is')).focus(); return; }
     if (ev.target.closest('.abrir')) { abierta = abierta === i.id ? null : i.id; modo = ''; pintar(); return; }
     const b = ev.target.closest('[data-a]'), a = b?.dataset.a; if (!a) return;
-    if (a === 'cambio' || a === 'corregir') { modo = a; pintar(); $('[data-ed]', $('#is')).focus(); return; }
+    if (a === 'cambio' || a === 'corregir' || a === 'ejemplo') { modo = a; cual = ''; pintar(); $('[data-ed]', $('#is')).focus(); return; }
     if (a === 'guardar') {
       const t = $('[data-ed]', c).value; if (!t.trim()) { aviso('Está vacío'); return; }
-      if (t !== i.texto) await guardarFila(i, modo === 'cambio' ? { texto: t, datos: { ...d, antes: [...(d.antes || []), { texto: i.texto, desde: d.v, hasta: hoy }], v: hoy } } : { texto: t });
+      if (modo === 'ejemplo') await guardarFila(i, { datos: { ...d, ejemplos: cual ? d.ejemplos.map(x => x.id === cual ? { ...x, texto: t } : x) : [...(d.ejemplos || []), { id: rid(), texto: t, f: hoy }] } });
+      else if (t !== i.texto) await guardarFila(i, modo === 'cambio' ? { texto: t, datos: { ...d, antes: [...(d.antes || []), { texto: i.texto, desde: d.v, hasta: hoy }], v: hoy } } : { texto: t });
       modo = '';
     } else if (a === 'no') modo = '';
+    else if (a === 'quitaej') { if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = '¿Seguro?'; return; } await guardarFila(i, { datos: { ...d, ejemplos: d.ejemplos.filter(x => x.id !== cual) } }); modo = ''; }
     else if (a === 'fin') await guardarFila(i, { datos: { ...d, fin: hoy } });
     else if (a === 'vuelve') await guardarFila(i, { datos: { ...d, fin: '', antes: d.fin < hoy ? [...(d.antes || []), { texto: i.texto, desde: d.v, hasta: d.fin }] : d.antes, v: d.fin < hoy ? hoy : d.v } });
     else if (a === 'sube' || a === 'baja') { const v = ideasDe(id).filter(x => !x.datos.fin), n = v.indexOf(i), o = v[n + (a === 'sube' ? -1 : 1)]; if (!o) return; await guardarFila(i, { datos: { ...d, orden: o.datos.orden } }); await guardarFila(o, { datos: { ...o.datos, orden: d.orden } }); }
-    else if (a === 'borrar') { if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = '¿Seguro?'; return; } await guardarFila(i, { borrado: true }); }
+    else if (a === 'borrar') { if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = '¿Seguro?'; return; } await borrarIdea(i); }
     if ($('#is')) pintar();
   });
   $('#ldia').onchange = () => { dia = $('#ldia').value; if (dia >= hoy) dia = ''; pintar(); };
   $('#lhoy').onclick = () => { dia = ''; $('#ldia').value = ''; pintar(); };
-  $('#lcop').onclick = () => { const is = ideasDe(id); copiarTexto([l.datos.nombre + (dia ? ' · ' + corta(dia) : ''), ...(dia ? is.map(i => ideaEn(i, dia)).filter(x => x !== null) : is.filter(i => !i.datos.fin).map(i => i.texto + ' (desde el ' + corta(i.datos.desde) + ')'))].join('\n\n')); };
-  $('#leg').onclick = async () => { const n = $('#len').value.trim(); if (!n) return; const x = S.entradas.get(id); await guardarFila(x, { datos: { ...x.datos, nombre: n, desc: $('#led').value } }); aviso('Guardado'); vLista(id); };
-  seguro($('#leb'), async () => { for (const i of ideasDe(id)) await guardarFila(i, { borrado: true }); await guardarFila(S.entradas.get(id), { borrado: true }); aviso('Lista borrada'); location.replace('#/listas'); });
+  $('#lcop').onclick = () => { const is = ideasDe(id); copiarTexto([l.datos.nombre + (dia ? ' · ' + corta(dia) : ''), ...(dia ? is.map(i => ideaEn(i, dia)).filter(x => x !== null) : is.filter(i => !i.datos.fin).map(i => i.texto + ' (desde el ' + corta(i.datos.desde) + ')' + ejemplosTxt(i)))].join('\n\n')); };
+  $('#leg').onclick = async () => { const n = $('#len').value.trim(); if (!n) return; const x = S.entradas.get(id); await guardarFila(x, { datos: { ...x.datos, nombre: n, desc: $('#led').value, sinDiario: !$('#ledi').checked } }); aviso('Guardado'); vLista(id); };
+  seguro($('#leb'), async () => { for (const i of deTipo('idea').filter(i => i.datos.lista === id)) await borrarIdea(i); for (const f of deTipo('fragmento').filter(f => (f.datos.listas || []).includes(id))) await ponerTemas(f, destinos(f).filter(x => x !== id)); await guardarFila(S.entradas.get(id), { borrado: true }); aviso('Lista borrada'); location.replace('#/listas'); });
 }
 
 /* ---- Cuestionarios ----
@@ -1498,7 +1579,7 @@ async function vEditor(tipo, id, fechaPedida, cid = 'test', sinGuardar = false) 
   poner(existente ? 'Editar' : (hoja ? 'Nueva entrada' : nombreTipo({ tipo, datos: { c: cid } })), hoja ? `<form data-editando class="fhoja" autocomplete="off">
     <div class="antes-txt">${viejoHTML}<div id="ficha"></div>${pendHTML}</div><div id="tiraguia" hidden></div>
     <div class="lienzo"><div id="capa" class="hoja" aria-hidden="true"></div><textarea id="txt" class="hoja" aria-label="Texto"></textarea></div>
-    <div id="et"><div class="esp"><button type="button" class="chip" id="btnPlantilla">${im('plantillas', 'p')}Plantillas</button>${Object.entries(ESPECIALES).filter(([k]) => !oculto('tema', k)).map(([k, t]) => `<button type="button" class="chip" data-esp="${k}" aria-pressed="false">${im(t.ic, 'p')}${t.nombre}</button>`).join('')}</div>${et.html}</div>
+    <div id="et"><div class="esp"><button type="button" class="chip" id="btnPlantilla">${im('plantillas', 'p')}Plantillas</button>${Object.entries(ESPECIALES).filter(([k]) => !oculto('tema', k)).map(([k, t]) => `<button type="button" class="chip" data-esp="${k}" aria-pressed="false">${im(t.ic, 'p')}${t.nombre}</button>`).join('')}${oculto('cuest', 'test') ? '' : `<button type="button" class="chip" id="btnTest">${im('test', 'p')}Test de interacciones</button>`}${temasPorUso().map(t => `<button type="button" class="chip sec" style="--h:${+t.datos.h || 0}" data-sec="${esc(t.id)}" aria-pressed="false"><i></i>${esc(t.datos.nombre)}</button>`).join('')}${listas().map(l => `<button type="button" class="chip" data-esp="${esc(l.id)}" aria-pressed="false">${im('listas', 'p')}${esc(l.datos.nombre)}</button>`).join('')}</div>${et.html}</div>
     <div id="panel" hidden>
       <p class="mute" id="nPal"></p>
       <label for="fecha">Fecha</label><div class="cabecera"><input type="date" id="fecha" value="${esc(e.fecha)}"><span class="mute peq" id="letra"></span></div>
@@ -1532,13 +1613,15 @@ async function vEditor(tipo, id, fechaPedida, cid = 'test', sinGuardar = false) 
   et.montar($('#et input'));
   const marcas = hoja ? montarMarcas(txt, copia?.tipo && copia.campos._marcas ? copia.campos._marcas : existente ? marcasDe(existente) : [], () => { guardarBorrador(); pintarEsp(); }) : null;
   const textoAlAbrir = txt?.value;
-  const pintarEsp = () => $$('[data-esp]').forEach(b => b.setAttribute('aria-pressed', marcas.tiene(b.dataset.esp)));
+  const pintarEsp = () => { $$('[data-esp]').forEach(b => b.setAttribute('aria-pressed', marcas.tiene(b.dataset.esp))); $$('[data-sec]').forEach(b => b.setAttribute('aria-pressed', marcas.abierta(b.dataset.sec))); };
   const reg = montarRegistro($('#registro'), e.fecha);
   if (hoja) {
     montarHoja(form, txt); pintarEsp();
     $$('[data-p]').forEach(c => { const f = pend[+c.dataset.p]; const t = $('.texto', c); t.textContent = f.tipo === 'fragmento' ? f.texto : f.datos.prediccion || ''; if (t.textContent.length > 170) { t.classList.add('corto'); t.onclick = () => t.classList.toggle('corto'); } });
     $('.pend') && $('.pend').addEventListener('click', async ev => { const b = ev.target.closest('[data-x]'); if (!b) return; const f = S.entradas.get(pend[+b.closest('[data-p]').dataset.p].id), v = b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.x; $$('[data-x]', b.parentElement).forEach(x => x.setAttribute('aria-pressed', !!v && x === b)); await cerrarPendiente(f, v, base.id); });
     $$('[data-esp]').forEach(b => { b.onpointerdown = b.onmousedown = ev => ev.preventDefault(); b.onclick = () => marcas.alternar(b.dataset.esp); });
+    $$('[data-sec]').forEach(b => { b.onpointerdown = b.onmousedown = ev => ev.preventDefault(); b.onclick = () => marcas.seccion(b.dataset.sec); });
+    $('#btnTest') && ($('#btnTest').onclick = () => { location.hash = '#/escribir?tipo=test&c=test&fecha=' + $('#fecha').value; }); // al salir se guarda solo; con «Listo» se vuelve aquí
     // Guía: una pregunta cada vez, fija encima del texto
     const tira = $('#tiraguia'); let g = null, gi = 0;
     const pintarGuia = () => { tira.hidden = !g; if (g) tira.innerHTML = `${im(g.propia ? 'propia' : g.id)}<p>${esc(g.p[gi])}</p><button type="button" data-g="-1" aria-label="Pregunta anterior"${gi ? '' : ' disabled'}>‹</button><button type="button" data-g="1" aria-label="Pregunta siguiente"${gi < g.p.length - 1 ? '' : ' disabled'}>›</button><button type="button" data-g="0" aria-label="Quitar la guía">×</button>`; dispatchEvent(new Event('resize')); };
@@ -1698,7 +1781,8 @@ function vEntrada(id, irA) {
         ? `<div class="resu"><b style="${cielo(a.value)}">${esc(a.value)}</b><span><strong>${esc(a.name)}</strong>${esc(a.anchor || '')}<small>De «${esc(a.left || 'Nada')}» a «${esc(a.right || 'Al máximo')}»</small></span></div>`
         : `<p class="peq"><span class="mute">${esc(a.name)}:</span> ${esc(a.value)}${a.unit ? ' ' + esc(a.unit) : ''}</p>`).join('') || '<p class="mute">Sin respuestas</p>'}</div>` : ''}
     ${Object.keys(d.aspectos || {}).length ? `<div class="card">${Object.values(d.aspectos).map(a => `<div class="resu"><b style="${cielo(a.v)}">${esc(a.v)}</b><span><strong>${esc(a.n)}</strong>${esc(a.nota)}</span></div>`).join('')}</div>` : ''}
-    ${e.texto ? `<div class="card hojal">${V.discreto ? '' : `<button type="button" id="marcar" class="bmarcar">${IC.marca}Marcar</button>`}<p class="texto" id="pTexto"></p></div>` : ''}
+    ${e.texto ? `<div class="card hojal">${V.discreto ? '' : `<div class="hbar"><button type="button" id="vermarcas" class="bmarcar" hidden></button><button type="button" id="marcar" class="bmarcar">${IC.marca}Marcar</button></div>`}<p class="texto" id="pTexto"></p></div>` : ''}
+    ${e.tipo === 'normal' ? deListasHTML(e.fecha, e.id) : ''}
     ${(e.fotos || []).map((f, i) => `<img class="foto" data-foto="${esc(f)}" alt="Foto ${i + 1}">`).join('')}
     ${numerosHTML(regDia(e.fecha))}
     <p class="peq"><a href="#/dia/${esc(e.fecha)}">Registro del día</a></p>
@@ -1768,6 +1852,7 @@ function vDia(f) {
   poner(tituloFecha(f), `<div class="mesnav"><button id="ant" aria-label="Día anterior">‹</button><b>${esc(fechaLarga(f))}</b><button id="sig" aria-label="Día siguiente"${f >= hoy ? ' disabled' : ''}>›</button></div>
     <div data-editando class="card" id="registro"></div>
     <h2>Entradas de este día</h2>${suyas.map(e => filaEntrada(e)).join('') || '<p class="mute">Sin entradas.</p>'}
+    ${deListasHTML(f)}
     <button id="esc" style="width:100%">＋ Escribir una entrada de este día</button>`, { atras: true, tab: 'calendario' });
   const reg = montarRegistro($('#registro'), f); alSalir = reg.graba;
   $('#ant').onclick = () => location.replace('#/dia/' + masDias(f, -1));
@@ -1982,7 +2067,7 @@ function vCompartir() {
   const en = f => f >= st.desde && f <= st.hasta;
   const elegibles = () => vivas().filter(e => en(e.fecha) && (st.priv || !entradaPriv(e)) && !cerrada(e) && (e.tipo === 'normal' ? P.entradas && e.texto : e.tipo === 'test' ? P.tests : P.exps)).sort((a, b) => (a.fecha + a.creado).localeCompare(b.fecha + b.creado));
   /** Un fragmento de otro tema que pisa algo privado no sale */
-  const solapa = f => { const u = ubicar(f); return f.datos.temas.some(t => esPriv('tema', t)) || (u && trozosPriv(entradaDe(f)).l.some(z => z.ini < u.fin && z.fin > u.ini)); };
+  const solapa = f => { const u = ubicar(f); return fragPriv(f) || (u && trozosPriv(entradaDe(f)).l.some(z => z.ini < u.fin && z.fin > u.ini)); };
   /** Párrafos con las palabras de un tema privado que no están marcados: se avisa, y decide él */
   let dudas = [];
   const buscarDudas = () => {
@@ -2002,8 +2087,8 @@ function vCompartir() {
     for (const t of temas()) if (st.temas.has(t.id)) { const fs = fragmentosTema(t.id).reverse().filter(f => st.priv || (!entradaPriv(entradaDe(f)) && !solapa(f))); if (fs.length) l.push('TEMA: ' + t.datos.nombre + '\n\n' + fs.map(f => tituloFecha(entradaDe(f).fecha) + '\n' + f.texto).join('\n\n')); }
     if (P.listas) for (const x of listas()) {
       if (!ver('lista', x.id)) continue;
-      const is = ideasDe(x.id); if (!is.length) continue;
-      l.push('LISTA: ' + x.datos.nombre + '\n\n' + is.filter(i => !i.datos.fin || en(i.datos.fin)).map(i => '- ' + i.texto + (i.datos.fin ? `\n  (ya no es así desde el ${corta(i.datos.fin)})` : `\n  (desde el ${corta(i.datos.desde)})`) + (i.datos.antes || []).filter(a => en(a.hasta)).map(a => `\n  Antes, hasta el ${corta(a.hasta)}: ${a.texto}`).join('')).join('\n'));
+      const is = ideasDe(x.id).filter(i => st.priv || !ideaPriv(i)); if (!is.length) continue;
+      l.push('LISTA: ' + x.datos.nombre + '\n\n' + is.filter(i => !i.datos.fin || en(i.datos.fin)).map(i => '- ' + i.texto + (i.datos.fin ? `\n  (ya no es así desde el ${corta(i.datos.fin)})` : `\n  (desde el ${corta(i.datos.desde)})`) + ejemplosTxt(i) + (i.datos.antes || []).filter(a => en(a.hasta)).map(a => `\n  Antes, hasta el ${corta(a.hasta)}: ${a.texto}`).join('')).join('\n'));
     }
     if (P.sucesos) for (const x of sucesos()) { if (!ver('suceso', x.id)) continue; const vs = vecesDe(x.id).filter(v => en(v.fecha)).reverse(); if (vs.length) l.push('SUCESO: ' + x.datos.nombre + ' (' + vecesTxt(vs.length) + ')\n\n' + vs.map(v => tituloFecha(v.datos.cuando.slice(0, 10)) + ' ' + v.datos.cuando.slice(11) + (v.texto ? '\n' + v.texto : '')).join('\n\n')); }
     return l.join('\n\n———\n\n');
@@ -2187,7 +2272,7 @@ function vCreencia(id) {
   $('#cpru').onclick = () => { guiaPedida = guias().find(g => g.id === 'experimento'); location.hash = '#/escribir?tipo=normal'; };
   alSalir = () => { if ($('#c1') && ($('#c1').value !== (T().datos.otra || '') || $('#c2').value !== (T().datos.prueba || ''))) pon({ otra: $('#c1').value, prueba: $('#c2').value }); };
   $('#cg').onclick = () => { const v = $('#ce').value.trim(); if (!v) return; pon({ nombre: v }); $('#cn').textContent = v; aviso('Guardado'); };
-  seguro($('#cx'), async () => { alSalir = null; for (const f of deTipo('fragmento').filter(f => f.datos.temas.includes(id))) await ponerTemas(f, f.datos.temas.filter(x => x !== id)); await guardarFila(T(), { borrado: true }); location.replace('#/creencias'); });
+  seguro($('#cx'), async () => { alSalir = null; for (const f of deTipo('fragmento').filter(f => f.datos.temas.includes(id))) await ponerTemas(f, destinos(f).filter(x => x !== id)); await guardarFila(T(), { borrado: true }); location.replace('#/creencias'); });
 }
 
 /* ---- Ficha de una entrada: carta al futuro, memoria o revisión del mes ---- */
@@ -2322,7 +2407,7 @@ function encontrarPalabra() {
 /* ---- Privado ---- */
 function vPrivado() {
   if (V.discreto) { poner('Privado', '<div class="card"><b>El modo discreto está puesto</b><p class="mute">Lo privado no se ve en ninguna pantalla.</p><button class="prim" id="pd" style="width:100%">Volver a verlo todo</button></div>', { atras: true }); $('#pd').onclick = () => { guardarV({ discreto: false }); regMemo = fragMemo = null; vPrivado(); }; return; }
-  const G = [['tema', 'Temas', 'Los trozos marcados se quitan de tus entradas al compartir', temas().map(t => [t.id, t.datos.nombre])], ['lista', 'Listas', '', listas().map(t => [t.id, t.datos.nombre])], ['suceso', 'Sucesos', '', sucesos().map(t => [t.id, t.datos.nombre])], ['etiqueta', 'Etiquetas', 'La entrada entera deja de salir', etiquetasUsadas().map(t => [t, t])], ['medida', 'Datos del día', '', MEDIDAS.filter(m => medidaActiva(m) || [...registros().values()].some(r => hay(r[m.k]))).map(m => [m.k, m.n.replace(/ \(.*/, '')])], ['cuest', 'Cuestionarios', '', cuests().map(c => [c.id, c.nombre])]].filter(g => g[3].length);
+  const G = [['tema', 'Temas', 'Los trozos marcados se quitan de tus entradas al compartir', temas().map(t => [t.id, t.datos.nombre])], ['lista', 'Listas', 'Los párrafos marcados en ellas también se quitan de tus entradas al compartir', listas().map(t => [t.id, t.datos.nombre])], ['suceso', 'Sucesos', '', sucesos().map(t => [t.id, t.datos.nombre])], ['etiqueta', 'Etiquetas', 'La entrada entera deja de salir', etiquetasUsadas().map(t => [t, t])], ['medida', 'Datos del día', '', MEDIDAS.filter(m => medidaActiva(m) || [...registros().values()].some(r => hay(r[m.k]))).map(m => [m.k, m.n.replace(/ \(.*/, '')])], ['cuest', 'Cuestionarios', '', cuests().map(c => [c.id, c.nombre])]].filter(g => g[3].length);
   poner('Privado', `<p class="mute" style="margin-top:0">Toca lo que no quieras que vea nadie más. No saldrá en Compartir. Tus entradas no cambian y el proyecto Diario de Claude sigue leyéndolo todo.</p>
     ${G.map(([k, t, d, l]) => `<div class="card"><h3>${t}</h3>${d ? `<p class="mute peq" style="margin:0 0 4px">${d}</p>` : ''}<div class="chips">${l.map(([id, n]) => `<button class="chip" data-k="${esc(k + ':' + id)}" aria-pressed="${esPriv(k, id)}">${esc(n)}</button>`).join('')}</div></div>`).join('')}
     <div class="card"><label class="op" style="margin-top:0"><span>Señalar con […] dónde falta algo al compartir</span><input type="checkbox" id="pm"${ajustes().sinMarca ? '' : ' checked'}></label></div>
@@ -2332,6 +2417,76 @@ function vPrivado() {
   $('#pd').onclick = () => { if (!(ajustes().privado || []).length) { aviso('Marca antes algo como privado'); return; } guardarV({ discreto: true }); regMemo = fragMemo = null; vPrivado(); };
 }
 
+/* ---- Unir etiquetas ----
+   Propone juntar las que solo se distinguen por la fecha. Solo cambia la columna de etiquetas, nunca el texto ni la fecha de edición.
+   Lo que había queda en datos.etqAntes {nombre: [las de antes]} (en las notas, en ajustes().etqNotas) para poder deshacerlo. */
+const RE_MES = new RegExp('(?<!\\p{L})(' + [...MESES, 'verano', 'otoño', 'invierno', 'primavera'].join('|') + ')(?!\\p{L})', 'giu');
+function sinFecha(t) {
+  let s = String(t).replace(/(?<!\d)\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?(?!\d)/g, ' ').replace(/(?<!\d)(19|20)\d\d([\/–-]\d{2,4})?(?!\d)/g, ' ').replace(/(?<=[\p{L}\s])['’]?\d\d$/u, ' ');
+  if (s.search(RE_MES) >= 0) s = s.replace(RE_MES, ' ').replace(/(?<![\p{L}\d])\d{1,2}(?![\p{L}\d])/gu, ' ');
+  if (s === String(t)) return s.trim();
+  s = s.replace(/[\s_()#,;:\/–-]+/g, ' ').trim();
+  for (let a; a !== s;) { a = s; s = s.replace(/(^|\s)(de|del|en|y|a|al)$/i, '').trim(); }
+  return s || String(t).trim();
+}
+function propuestasEtq(cuantas) {
+  const g = new Map();
+  for (const t of cuantas.keys()) { const b = sinFecha(t), k = norm(b); (g.get(k) || g.set(k, []).get(k)).push([t, b]); }
+  return [...g.values()].filter(l => l.length > 1 || l[0][0] !== l[0][1]).map(l => { l.sort((a, b) => cuantas.get(b[0]) - cuantas.get(a[0])); return { nombre: (l.find(([t, b]) => t === b) || l[0])[1], de: l.map(x => x[0]), si: l.length > 1 }; }).sort((a, b) => b.de.length - a.de.length || a.nombre.localeCompare(b.nombre, 'es'));
+}
+const filasEtq = () => [...[...S.entradas.values()].filter(e => !e.borrado).map(o => ['entradas', o]), ...[...S.notas.values()].filter(n => !n.borrado).map(o => ['notas', o])].filter(([, o]) => (o.etiquetas || []).length);
+async function cambiarEtq(cambios) { // [[tabla, fila nueva]]
+  for (const [t, o] of cambios) { S[t].set(o.id, o); await idbPut(t, o); await aCola(t, o.id); }
+  S.cola = (await idbAll('cola')).length; pintarEstado(); sincronizar();
+}
+async function unirEtiquetas(uniones) {
+  const m = new Map(), notas = structuredClone(ajustes().etqNotas || {}), priv = new Set(ajustes().privado || []); let hayN = false;
+  for (const u of uniones) for (const t of u.de) m.set(t, u.nombre);
+  const cambios = [];
+  for (const [t, o] of filasEtq()) {
+    if (!o.etiquetas.some(x => m.has(x) && m.get(x) !== x)) continue;
+    const n = structuredClone(o), antes = t === 'notas' ? (notas[o.id] ||= {}) : { ...(o.datos?.etqAntes || {}) };
+    for (const nom of new Set(o.etiquetas.filter(x => m.has(x)).map(x => m.get(x)))) { const l = o.etiquetas.filter(x => m.get(x) === nom); antes[nom] = antes[nom] ? [...new Set([...antes[nom], ...l.filter(x => x !== nom)])] : l; }
+    n.etiquetas = [...new Set(o.etiquetas.map(x => m.get(x) ?? x))];
+    if (t === 'notas') hayN = true; else n.datos = { ...n.datos, etqAntes: antes };
+    cambios.push([t, n]);
+  }
+  // Si alguna de las que se unen era privada, la nueva también
+  const np = uniones.filter(u => u.de.some(t => priv.has('etiqueta:' + t)) && !priv.has('etiqueta:' + u.nombre)).map(u => 'etiqueta:' + u.nombre);
+  if (hayN || np.length) await guardarAjustes({ ...(hayN ? { etqNotas: notas } : {}), ...(np.length ? { privado: [...priv, ...np] } : {}) });
+  await cambiarEtq(cambios); return cambios.length;
+}
+const antesDe = (t, o) => (t === 'notas' ? ajustes().etqNotas?.[o.id] : o.datos?.etqAntes) || {};
+async function separarEtiqueta(nombre) {
+  const cambios = [], notas = structuredClone(ajustes().etqNotas || {}); let hayN = false;
+  for (const [t, o] of filasEtq()) {
+    const l = antesDe(t, o)[nombre]; if (!l || !o.etiquetas.includes(nombre)) continue;
+    const n = structuredClone(o); n.etiquetas = [...new Set(o.etiquetas.flatMap(x => x === nombre ? l : [x]))];
+    if (t === 'notas') { hayN = true; delete notas[o.id][nombre]; } else { n.datos.etqAntes = { ...n.datos.etqAntes }; delete n.datos.etqAntes[nombre]; }
+    cambios.push([t, n]);
+  }
+  if (hayN) await guardarAjustes({ etqNotas: notas });
+  await cambiarEtq(cambios); return cambios.length;
+}
+function vEtiquetas() {
+  if (V.discreto) { poner('Unir etiquetas', '<p class="vacio">Sal antes del modo discreto, en Privado.</p>', { atras: true }); return; }
+  const cuantas = new Map(), hechas = new Map(); for (const [t, o] of filasEtq()) { for (const x of o.etiquetas) cuantas.set(x, (cuantas.get(x) || 0) + 1); for (const [n, l] of Object.entries(antesDe(t, o))) if (o.etiquetas.includes(n)) for (const x of l) (hechas.get(n) || hechas.set(n, new Set()).get(n)).add(x); }
+  const P = propuestasEtq(cuantas).map(p => ({ ...p, fuera: new Set() })), mano = new Set(), una = n => n + (n === 1 ? ' entrada' : ' entradas');
+  const chip = (t, on) => `<button type="button" class="chip" data-e="${esc(t)}" aria-pressed="${on}">${esc(t)} <small>${cuantas.get(t)}</small></button>`;
+  poner('Unir etiquetas', `<p class="mute" style="margin-top:0">La fecha ya está en cada entrada. Revisa las propuestas: puedes cambiar el nombre, y tocar una etiqueta para dejarla fuera. Tus textos no cambian y se puede deshacer.</p>
+    ${P.map((p, i) => `<div class="card" data-p="${i}"><label class="op" style="margin-top:0"><span>Unir como</span><input type="checkbox" data-si${p.si ? ' checked' : ''}></label><input data-n value="${esc(p.nombre)}" autocomplete="off" aria-label="Nombre de la etiqueta"><div class="chips">${p.de.map(t => chip(t, true)).join('')}</div></div>`).join('') || '<p class="vacio">No veo etiquetas repetidas con fechas distintas.</p>'}
+    ${P.length ? '<button class="prim" id="eu" style="width:100%"></button>' : ''}
+    ${cuantas.size > 1 ? `<details class="card" style="margin-top:14px"><summary>Unir otras a mano</summary><div class="chips" id="em">${[...cuantas.keys()].sort((a, b) => a.localeCompare(b, 'es')).map(t => chip(t, false)).join('')}</div><label for="en">Nombre que se queda</label><input id="en" autocomplete="off"><button id="ej" style="width:100%;margin-top:10px">Unir estas</button></details>` : ''}
+    ${hechas.size ? `<h2>Ya unidas</h2>${[...hechas].map(([n, l]) => `<div class="card"><b>${esc(n)}</b><p class="mute peq">Antes: ${[...l].map(esc).join(', ')}</p><button data-sep="${esc(n)}">Deshacer</button></div>`).join('')}` : ''}`, { atras: true });
+  const boton = () => { if ($('#eu')) { const n = $$('[data-p] [data-si]:checked').length; $('#eu').textContent = n ? 'Unir lo marcado' : 'Marca alguna'; $('#eu').disabled = !n; } }; boton();
+  const hacer = async (us, b) => { b.disabled = true; b.textContent = 'Uniendo…'; try { const n = await unirEtiquetas(us); aviso(n ? 'Hecho: ' + una(n) : 'No había nada que cambiar'); } catch (e) { aviso('No se ha terminado: ' + (e.message || e)); } if ($('#em') || $('#eu')) vEtiquetas(); };
+  $$('[data-p]').forEach(c => { const p = P[+c.dataset.p]; $('[data-si]', c).onchange = boton; $('.chips', c).onclick = ev => { const b = ev.target.closest('[data-e]'); if (!b) return; const t = b.dataset.e; p.fuera.has(t) ? p.fuera.delete(t) : p.fuera.add(t); b.setAttribute('aria-pressed', !p.fuera.has(t)); }; });
+  $('#eu') && ($('#eu').onclick = () => { const us = $$('[data-p]').filter(c => $('[data-si]', c).checked).map(c => { const p = P[+c.dataset.p]; return { nombre: $('[data-n]', c).value.trim(), de: p.de.filter(t => !p.fuera.has(t)) }; }).filter(u => u.de.length); if (us.some(u => !u.nombre)) { aviso('Falta un nombre'); return; } hacer(us, $('#eu')); });
+  $('#em') && ($('#em').onclick = ev => { const b = ev.target.closest('[data-e]'); if (!b) return; const t = b.dataset.e; mano.has(t) ? mano.delete(t) : mano.add(t); b.setAttribute('aria-pressed', mano.has(t)); if (mano.size === 1 && !$('#en').value) $('#en').value = t; });
+  $('#ej') && ($('#ej').onclick = () => { const n = $('#en').value.trim(); if (!mano.size || !n) { aviso(n ? 'Elige las etiquetas' : 'Falta el nombre'); return; } hacer([{ nombre: n, de: [...mano] }], $('#ej')); });
+  $$('[data-sep]').forEach(b => seguro(b, async () => { const n = await separarEtiqueta(b.dataset.sep); aviso('Deshecho: ' + una(n)); if ($('[data-sep]')) vEtiquetas(); }));
+}
+
 /* ---- Ajustes ---- */
 async function vAjustes() {
   const n = vivas().length, nn = [...S.notas.values()].filter(x => !x.borrado).length;
@@ -2339,6 +2494,10 @@ async function vAjustes() {
     <div class="card"><b>Estado</b><p class="peq" id="est"></p>
       <div class="fila"><button id="sync">Sincronizar ahora</button></div>
       <p class="mute peq">${n} entradas · ${nn} notas en este dispositivo · versión ${VERSION}</p></div>
+    <div class="card"><b>Listas y temas</b><p class="mute peq">Salen en el menú y como botones al escribir.</p>
+      <div class="fila"><button id="nl">＋ Nueva lista</button><button id="nt">＋ Nuevo tema</button></div>
+      <p class="peq" style="margin-bottom:0"><a href="#/listas">Ver todas las listas</a> · <a href="#/temas">Ver todos los temas</a></p></div>
+    <div class="card"><b>Etiquetas</b><p class="mute peq">Une las que son lo mismo con fechas distintas.</p><button id="ue" style="width:100%">Unir etiquetas</button></div>
     <div class="card"><b>Aspecto</b>
       ${[['orden', 'Orden de las entradas', Object.entries(ORDENES)], ['tema', 'Tema', [['auto', 'Como el móvil'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]], ['letra', 'Tamaño de letra', [['14', '14 · Pequeña'], ['15', '15'], ['16', '16 · Normal'], ['17', '17'], ['18', '18 · Grande'], ['20', '20'], ['22', '22 · Muy grande']]], ['tipo', 'Tipografía', Object.entries(TIPOGRAFIAS).map(([k, t]) => [k, t[0]])], ['aire', 'Interlineado', [['1.25', 'Compacto'], ['1.4375', 'Normal'], ['1.65', 'Amplio'], ['1.9', 'Muy amplio']]]].map(([k, n, os]) => `<label class="op"><span>${n}</span><select data-vista="${k}">${os.map(([v, t]) => `<option value="${v}"${V[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
       <p class="texto muestra" aria-label="Muestra de la letra">Así se verá el texto de tus entradas al escribir y al leer. 0123456789</p>
@@ -2364,6 +2523,7 @@ async function vAjustes() {
   $('#otro').hidden = !cfg.u || V.discreto; $('#oc').onclick = () => copiarTexto(enlace()); $('#oe') && ($('#oe').onclick = () => navigator.share({ text: enlace() }).catch(() => {}));
   $('#gcfg').onclick = () => { cfg.u = $('#cu').value.trim(); cfg.k = $('#ck').value.trim(); guardarCfg(); aviso('Guardado'); sincronizar(); };
   $('#todo').onclick = async () => { await meta('ultimaSync', ''); await sincronizar(); aviso('Descargado'); };
+  $('#nl').onclick = nuevaLista; $('#nt').onclick = nuevoTema; $('#ue').onclick = () => location.hash = '#/etiquetas';
   $('#exportar').onclick = ev => descargarCopia(ev.target);
   $('#restaurar').onclick = elegirCopia;
 }

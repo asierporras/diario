@@ -716,3 +716,23 @@ label.op small{display:block;color:var(--mute);font-size:12.500px;line-height:1.
 #carga.ya .cgt{opacity:1;transition:opacity .5s .15s ease}
 #carga.fin{opacity:0;transform:scale(1.04);transition:opacity .4s ease,transform .4s ease;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#carga *{animation:none!important}}
+/* 2.4: menú con listas y temas, botones de tema al escribir, ejemplos */
+.lg>summary{display:flex;align-items:center;gap:15px;min-height:50px;padding:0 20px;font-size:16.500px;list-style:none}
+.lg>summary::-webkit-details-marker{display:none}
+.lg>summary span{flex:1}
+.lg>summary::after{content:"";width:8px;height:8px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+.lg[open]>summary::after{transform:rotate(45deg)}
+.lat a.sub{min-height:44px;padding-left:63px;font-size:15.500px;gap:10px}
+.lat a.sub span{overflow-wrap:anywhere}
+.lat a.sub i,.esp .sec i{width:10px;height:10px;border-radius:50%;background:hsl(var(--h) 55% 58%);flex:none}
+.esp .sec[aria-pressed=true]{background:hsl(var(--h) 50% 34%);color:#fff;box-shadow:none}
+.bmarcar[hidden]{display:none}
+.idea .ejs{border-left:2px solid var(--line);padding-left:12px;margin-top:12px;display:grid;gap:10px}
+.idea .ejs .texto{font-size:15px}
+.dlis summary{display:flex;align-items:center;gap:8px;list-style:none}
+.dlis summary::-webkit-details-marker{display:none}
+.dlis summary b{flex:1}
+.dlis a{display:block;margin-top:12px;color:var(--ink);text-decoration:none}
+.dlis small{display:block}
+.hbar{display:flex;justify-content:flex-end;gap:8px;margin:-4px 0 8px}
+.hbar .bmarcar{float:none;margin:0}

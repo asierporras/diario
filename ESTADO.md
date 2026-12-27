@@ -1,4 +1,4 @@
-# Estado técnico (para retomar el trabajo en otra conversación) · v2.3.0
+# Estado técnico (para retomar el trabajo en otra conversación) · v2.4.0
 
 **Regla absoluta:** el texto del usuario nunca se edita, corrige ni completa. `\r\n` incluido. Si no lo toca, no se reenvía (`_textoNuevo`). Ningún texto personal ni generado por IA en este repositorio ni en la app (es público).
 
@@ -9,8 +9,8 @@ Objetivos, decisiones y pendientes (lo no técnico) están en el documento priva
 2. Juntar varios cambios en una versión. Si algo puede hacerse de dos formas que Asier notaría, o hay riesgo para sus datos, preguntar antes; el resto se decide y se cuenta.
 3. Un dato nuevo va dentro de `datos`, con un nombre nuevo. Nunca cambiar el significado de un campo que ya existe: hay años de entradas que lo usan.
 4. Añadir a `pruebas/` una comprobación por cada cosa nueva y por cada fallo arreglado. Mirar capturas en 360×760, claro y oscuro (`/tmp/diario-capturas`).
-5. Subir `VERSION` (app.js), `diario-vX` (sw.js) y el título de este archivo. Arreglo: 2.3.1. Función nueva: 2.4.0.
-6. `./publicar.sh "qué cambia"`: comprueba versiones y archivos, pasa todas las pruebas, y publica (el mensaje del commit empieza por el número de versión). Si algo sale mal ya publicado: `./publicar.sh --volver 2.3.0`.
+5. Subir `VERSION` (app.js), `diario-vX` (sw.js) y el título de este archivo. Arreglo: 2.4.1. Función nueva: 2.5.0.
+6. `./publicar.sh "qué cambia"`: comprueba versiones y archivos, pasa todas las pruebas, y publica (el mensaje del commit empieza por el número de versión). Si algo sale mal ya publicado: `./publicar.sh --volver 2.4.0`.
 7. Comprobar con WebFetch que la página publicada tiene la versión nueva.
 8. Actualizar este archivo (qué hay, no la historia), el documento privado (decisiones y pendientes) y, si cambian los datos, las instrucciones del proyecto Diario (`Organic Commerce\Proyectos\Diario\instrucciones.md`), que se le dan enteras.
 9. Decirle qué probar en el móvil. No se puede probar desde aquí en su Redmi ni en Safari: decirlo.
@@ -18,7 +18,7 @@ Objetivos, decisiones y pendientes (lo no técnico) están en el documento priva
 Una sola conversación a la vez cambia el código. Si `publicar.sh` avisa de que otra ha publicado, traer sus cambios y repetir las pruebas.
 
 ## Archivos
-- `pruebas/`: `todo.sh` las pasa todas (unos 3 minutos). `datos.py` es un diario inventado con la forma del real; `prueba.py`, el navegador y el servidor de Google simulado, siempre en el 25/12/2026. Necesita `pip install playwright` y Chrome.
+- `pruebas/`: `todo.sh` las pasa todas (unos 4 minutos). `datos.py` es un diario inventado con la forma del real; `prueba.py`, el navegador y el servidor de Google simulado, siempre en el 25/12/2026. Necesita `pip install playwright` y Chrome.
 - `i/` iconos propios con volumen (silueta de Phosphor, MIT), sierras, nubes, estrellas y los once soles del ánimo (`c0`–`c10`). **Sin emojis: a Asier le parecen cutres.** En `sw.js` van en la lista de `ARCHIVOS`.
 - `cielo.js`: cielo de la portada con la posición real del sol y la luna (`Cielo.pinta(el, fecha)`), en el lugar de la última entrada, y nubes o lluvia de Open-Meteo (lugar redondeado a 0,1 grados; se apaga en Ajustes; hay que mantener el enlace a Open-Meteo.com).
 - `conceptos.js`: vocabulario (`CONCEPTOS`), palabras para lo que se siente (`SENTIR`) y de lo vago a lo preciso (`VAGAS`). Definiciones generales, no texto del diario.
@@ -32,9 +32,9 @@ Una sola conversación a la vez cambia el código. Si `publicar.sh` avisa de que
 - `tema`: `datos.nombre`, `h` (tono), `palabras` (última búsqueda).
 - `lectura`: id `lectura-<entrada>`; `datos.entrada`, `datos.veces` [fechas ISO] = cada vez que la ha marcado como leída.
 - Temas especiales (`ESPECIALES`): `tema-experimento` y `tema-compromiso`. Un fragmento con uno de ellos está pendiente hasta que tiene `datos.resultado` (`si`/`parte`/`no`/`x` = ya no importa), `resuelto` y `en` (entrada en la que se cerró). Lo pendiente sale arriba al empezar otra entrada. El tipo antiguo `experimento` se puede abrir y completar, pero ya no se crea.
-- `fragmento`: `texto` = copia exacta; `datos.entrada`, `ini`, `fin` (posición en el texto de la entrada), `temas` (ids). `ubicar()` lo vuelve a encontrar si la entrada cambió. Marcar nunca toca la fila de la entrada.
+- `fragmento`: `texto` = copia exacta; `datos.entrada`, `ini`, `fin` (posición en el texto de la entrada), `temas` (ids). `ubicar()` lo vuelve a encontrar si la entrada cambió. Marcar nunca toca la fila de la entrada. `datos.listas` (2.4) = listas a las que va; puede tener `temas` vacío. Usar `destinos(f)` y `ponerTemas(f, destinos)`, que mantienen las ideas al día.
 - `lista`: `datos.nombre`, `desc`.
-- `idea`: `texto` = versión actual; `datos.lista`, `desde`, `v` (desde cuándo está la versión actual), `antes` [{texto, desde, hasta}], `fin` (desde cuándo ya no vale), `orden`.
+- `idea`: `texto` = versión actual; `datos.lista`, `desde`, `v` (desde cuándo está la versión actual), `antes` [{texto, desde, hasta}], `fin` (desde cuándo ya no vale), `orden`, `ejemplos` [{id, texto, f}], `frag` (fragmento del que salió). `lista` admite `sinDiario` (no enseñarla en el diario de cada día).
 - `suceso`: `datos.nombre`. `vez`: `texto` = qué pasaba antes, `datos.suceso`, `datos.cuando` (hora local); `fecha` = día del diario. Sin rachas ni "días sin", a propósito.
 - `cuestionario`: id `cuestionario-<c>`; `datos.nombre`, `desc`, `activo`. El original es `test` y puede no tener fila.
 
@@ -47,6 +47,14 @@ Una sola conversación a la vez cambia el código. Si `publicar.sh` avisa de que
 - Creencia: un `tema` con `datos.creencia`; `medidas` [{f, v}], `otra`, `prueba`. Cada fragmento suyo lleva `datos.lado[<tema>]` = `si` (la apoya) o `no` (la contradice). Lo que marcó otros días solo se enseña después de contestar hoy.
 - `#traer=<base64 JSON>` (`traer`): enlace de una vez con fotos, una nota que pasa a carta, términos con su repaso y orden de los siguientes (`ajustes().cola`). Se puede repetir sin duplicar.
 - Un solo cuestionario: el test de interacciones (`#/test`). Los sucesos se llaman «Contar algo que se repite».
+
+## Marcar mientras se escribe, listas y etiquetas (2.4)
+- Botones de la entrada: Plantillas, Experimento, Compromiso, test, temas (`data-sec`, los más usados primero) y listas (`data-esp`, marcan el párrafo como los compromisos).
+- Tema: un toque lo abre en el cursor y otro lo cierra (`seccion`). Abierto es una marca con `viva`, que crece con lo que se escribe; `viva` no se guarda. Si no se cierra, llega hasta lo último escrito.
+- Párrafo en una lista: `pasarAListas` crea la idea con id fijo (`idIdea`). Mientras él no la cambie en la lista (`intacta`), sigue al párrafo y se va si se quita la marca. Borrarla de la lista (`borrarIdea`) quita la marca. Si borra el párrafo de la entrada, la idea se queda.
+- Una idea nunca enseña lo de una carta cerrada (`deCarta`) ni, al compartir o en discreto, lo privado (`ideaPriv`). Un párrafo de una lista privada tampoco sale al compartir (`fragPriv`).
+- Al leer, las marcas no se ven hasta tocar «Ver marcas» (o al llegar desde un tema o una lista). `deListas`: lo apuntado en las listas ese día, debajo de la entrada y en la página del día; nunca dentro del texto.
+- Etiquetas (`#/etiquetas`): `propuestasEtq` junta las que solo cambian en la fecha (`sinFecha`); él confirma. No cambia `editado`. Para deshacer: `datos.etqAntes` {nombre: [las de antes]}, y en las notas `ajustes().etqNotas`.
 
 ## Logo y pantalla de carga (2.2)
 - Logo: el sol saliendo de un libro abierto (`icons/`). Nada de emojis.
@@ -76,7 +84,7 @@ Una sola conversación a la vez cambia el código. Si `publicar.sh` avisa de que
 - `migrar()` (una vez, `ajustes().mig`): desactivó `i14term` y añadió `i20cuan`, `i21quie`, `i22como`, `i23empe`.
 
 ## Navegación
-- Barra: Calendario, Escribir (centro), Gráficas. El resto, también Temas y Listas,, en el menú lateral (`abrirCajon`). Escribir incluye el historial, la búsqueda y los filtros (`vInicio`; `#/historial?…` sigue valiendo).
+- Barra: Calendario, Escribir (centro), Gráficas. El resto, en el menú lateral (`abrirCajon`), donde sale cada lista y cada tema por su nombre (grupos plegables, `V.plegado`). Se crean en Ajustes; `#/listas` y `#/temas` son la vista de todas, enlazada desde Ajustes. Escribir incluye el historial, la búsqueda y los filtros (`vInicio`; `#/historial?…` sigue valiendo).
 - Al volver atrás se recupera la posición (`lugares`, `history.state.n`). Los paneles se cierran con el gesto de volver (`CloseWatcher`).
 - La franja de abajo (barra de gestos) la pinta Android (diciembre de 2026: Chrome aún no dibuja las apps instaladas debajo, salvo con `chrome://flags/#web-app-short-edges-cutout-mode`; los márgenes `safe-area` ya están preparados) con el color del manifiesto (`theme_color`), que debe ser igual al de la barra de la app: blanco. No poner `id` en el manifiesto: cambiaría la identidad de la app instalada.
 - Nada puede ensanchar la página: `overflow-wrap:anywhere` en todo. Una palabra larga en una lista sacaba el menú de la pantalla.
