@@ -3,7 +3,7 @@
    tal como está, y solo lo vuelve a enviar si el usuario lo ha cambiado él mismo. */
 'use strict';
 (() => {
-const VERSION = '2.4.0';
+const VERSION = '2.4.1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2628,6 +2628,8 @@ async function traer(b64) {
   if (j.carta && S.notas.get(j.carta.n) && !S.notas.get(j.carta.n).borrado) { await pasarNota(j.carta.n, 'carta', { abre: j.carta.abre, cerrada: new Date().toISOString() }); hechos.push('carta'); }
   for (const [c, f, p] of j.palabras || []) if (CONCEPTOS.some(x => x[0] === c) && !S.entradas.has('palabra-' + c)) { await guardarFila({ ...nuevaFila('palabra', f, { c, fase: 0, prox: p, repasos: [] }), id: 'palabra-' + c }); if (!hechos.includes('vocabulario')) hechos.push('vocabulario'); }
   if (j.cola) await guardarAjustes({ cola: j.cola });
+  let n = 0; for (const id of j.hechas || []) { const i = S.entradas.get(id); if (i?.tipo === 'idea' && !i.borrado && !i.datos.fin) { await guardarFila(i, { datos: { ...i.datos, fin: diaDiario() } }); n++; } }
+  if (n) hechos.push(n === 1 ? '1 idea fuera de la lista' : n + ' ideas fuera de la lista');
   return hechos.length ? 'Hecho: ' + hechos.join(', ') : 'Ya estaba hecho';
 }
 function emparejar(b64) { const j = JSON.parse(decodeURIComponent(escape(atob(b64.replace(/-/g, '+').replace(/_/g, '/'))))); if (!/^https:\/\/script\.google\.com\//.test(j.u) || !j.k) throw new Error('enlace'); cfg.u = urlBuena(j.u); cfg.k = j.k; guardarCfg(); }
@@ -2670,7 +2672,7 @@ async function iniciar() {
   $('#atras').onclick = () => paso > 1 || history.length > 1 ? history.back() : (location.hash = '#/');
   $('#menu').onclick = abrirCajon;
   $$('#tabs a').forEach(a => a.addEventListener('click', () => { if (a.classList.contains('on')) scrollTo({ top: 0, behavior: 'smooth' }); }));
-  addEventListener('hashchange', navegar);
+  addEventListener('hashchange', ev => { if (location.hash.startsWith('#traer=')) location.reload(); else navegar(ev); }); // con la app ya abierta, el enlace también vale
   navegar(); pintarEstado(); setInterval(() => { if (document.body.classList.contains('portada')) { const x = $('.cielo'); if (x) { Cielo.pinta(x); if (scrollY < 150) barraColor(Cielo.pinta()); } } }, 6e4);
   sincronizar();
   addEventListener('online', sincronizar);

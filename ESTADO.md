@@ -1,4 +1,4 @@
-# Estado técnico (para retomar el trabajo en otra conversación) · v2.4.0
+# Estado técnico (para retomar el trabajo en otra conversación) · v2.4.1
 
 **Regla absoluta:** el texto del usuario nunca se edita, corrige ni completa. `\r\n` incluido. Si no lo toca, no se reenvía (`_textoNuevo`). Ningún texto personal ni generado por IA en este repositorio ni en la app (es público).
 
@@ -9,11 +9,12 @@ Objetivos, decisiones y pendientes (lo no técnico) están en el documento priva
 2. Juntar varios cambios en una versión. Si algo puede hacerse de dos formas que Asier notaría, o hay riesgo para sus datos, preguntar antes; el resto se decide y se cuenta.
 3. Un dato nuevo va dentro de `datos`, con un nombre nuevo. Nunca cambiar el significado de un campo que ya existe: hay años de entradas que lo usan.
 4. Añadir a `pruebas/` una comprobación por cada cosa nueva y por cada fallo arreglado. Mirar capturas en 360×760, claro y oscuro (`/tmp/diario-capturas`).
-5. Subir `VERSION` (app.js), `diario-vX` (sw.js) y el título de este archivo. Arreglo: 2.4.1. Función nueva: 2.5.0.
+5. Subir `VERSION` (app.js), `diario-vX` (sw.js) y el título de este archivo. Arreglo: 2.4.2. Función nueva: 2.5.0.
 6. `./publicar.sh "qué cambia"`: comprueba versiones y archivos, pasa todas las pruebas, y publica (el mensaje del commit empieza por el número de versión). Si algo sale mal ya publicado: `./publicar.sh --volver 2.4.0`.
 7. Comprobar con WebFetch que la página publicada tiene la versión nueva.
 8. Actualizar este archivo (qué hay, no la historia), el documento privado (decisiones y pendientes) y, si cambian los datos, las instrucciones del proyecto Diario (`Organic Commerce\Proyectos\Diario\instrucciones.md`), que se le dan enteras.
-9. Decirle qué probar en el móvil. No se puede probar desde aquí en su Redmi ni en Safari: decirlo.
+9. Quitar de su lista «Evaluación Diario» las ideas ya hechas: darle un enlace `#traer=` con `hechas` (los ids, solo en la conversación, nunca aquí). Él no las marca a mano.
+10. Decirle qué probar en el móvil. No se puede probar desde aquí en su Redmi ni en Safari: decirlo.
 
 Una sola conversación a la vez cambia el código. Si `publicar.sh` avisa de que otra ha publicado, traer sus cambios y repetir las pruebas.
 
@@ -45,7 +46,7 @@ Una sola conversación a la vez cambia el código. Si `publicar.sh` avisa de que
 - `palabra`: vocabulario suyo. `datos.c` (id de `conceptos.js`) o `t`/`d`/`no`; `texto` = su ejemplo; `fase`, `prox`, `repasos` [{f, r, x}], `aprendida`. Intervalos `PASOS_R`.
 - Fragmentos de experimento o compromiso: `datos.conf` (0-10, cuánto lo creía), `senal` (en qué se notaría), `para` (fecha). Se piden al marcar (`pedirExtras`).
 - Creencia: un `tema` con `datos.creencia`; `medidas` [{f, v}], `otra`, `prueba`. Cada fragmento suyo lleva `datos.lado[<tema>]` = `si` (la apoya) o `no` (la contradice). Lo que marcó otros días solo se enseña después de contestar hoy.
-- `#traer=<base64 JSON>` (`traer`): enlace de una vez con fotos, una nota que pasa a carta, términos con su repaso y orden de los siguientes (`ajustes().cola`). Se puede repetir sin duplicar.
+- `#traer=<base64 JSON>` (`traer`): enlace de una vez con fotos, una nota que pasa a carta, términos con su repaso orden de los siguientes (`ajustes().cola`) e ideas ya hechas (`hechas: [ids]`, pasan a «Ya no es así»). Se puede repetir sin duplicar.
 - Un solo cuestionario: el test de interacciones (`#/test`). Los sucesos se llaman «Contar algo que se repite».
 
 ## Marcar mientras se escribe, listas y etiquetas (2.4)

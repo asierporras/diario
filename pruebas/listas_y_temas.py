@@ -59,6 +59,11 @@ with sync_playwright() as p:
     # una carta cerrada no se lee a través de la lista
     ir(g,'#/escribir?tipo=normal'); pon(g,-1); g.keyboard.type('Secreto de la carta.'); g.locator('[data-esp="lista-2"]').tap(); sale(g); c=[x for x in nuevas() if 'Secreto' in x['texto']][0]
     g.evaluate("i=>{const e=window.__diario.S.entradas.get(i);e.datos={...e.datos,forma:'carta',abre:'2031-01-01',cerrada:'2026-12-25T10:00:00Z'}}",c['id']); ir(g,'#/lista/lista-2'); ok('la carta cerrada no asoma en la lista','Secreto' not in g.inner_text('#vista')); ir(g,'#/dia/'+hoy); ok('ni en el día','Secreto' not in g.inner_text('#vista'))
+    # enlace que quita de la lista lo ya hecho, con la app abierta; repetirlo no cambia nada
+    import base64; L='#traer='+base64.urlsafe_b64encode(json.dumps({'hechas':['idea-0-1','idea-0-3','idea-no-existe']}).encode()).decode().rstrip('=')
+    for vez in(1,2):
+        g.evaluate("h=>{location.hash=h}",L); g.wait_for_timeout(1200); g.wait_for_function("window.__diario&&window.__diario.S.entradas.size>200"); g.wait_for_timeout(700); quieto(g); a=g.inner_text('#aviso'); ok('enlace de ideas hechas %d: %s'%(vez,a),('2 ideas' in a) if vez==1 else 'Ya estaba' in a)
+    ok('fuera las hechas, y solo esas',sorted(x['id'] for x in ideas('lista-0') if D(x).get('fin'))==['idea-0-1','idea-0-3'] and all(x['texto']==ORIG[x['id']] for x in ideas('lista-0')))
     # borrar la lista entera no toca las entradas
     ir(g,'#/lista/'+HA); g.evaluate("document.querySelector('#led').closest('details').open=true"); g.tap('#leb'); g.tap('#leb'); g.wait_for_timeout(500); quieto(g); ok('borrar la lista quita sus marcas',not ideas(HA) and not [x for x in fr() if HA in x['datos']])
     ok('ningún texto antiguo ha cambiado',not [k for k,v in ORIG.items() if DB['Entradas'][k]['texto']!=v]); print('ancho',g.evaluate("document.documentElement.scrollWidth")); fin()
